@@ -99,7 +99,7 @@
     "postcss": ">=8.5.23",
     "vite": ">=8.0.16",
     "ws": ">=8.21.1",
-    "minimatch": ">=10.2.6"
+    "minimatch": ">=10.2.6 <11"
   },
   "packageManager": "yarn@4.18.1"
 }
