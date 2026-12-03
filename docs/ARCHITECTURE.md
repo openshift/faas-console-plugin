@@ -177,12 +177,14 @@ When `listRepoFunctions` collects repo-backed functions, it validates each funct
 Using `List` all namespaces and then checking membership was rejected: `Namespaces().List(...)` returns only namespaces visible to the caller's token, and regular OCP users typically lack the cluster-wide `list` verb. `Get` per namespace is used instead: it requires only the `get` verb scoped to the target namespace, and disambiguates 404 (genuinely absent) from 403 (exists, no access) — a distinction that `List` cannot make.
 
 **Handler error mapping**
-`createFunction` wraps upstream failures explicitly:
+`createFunction` validates the target namespace with `cluster.Client.CheckNamespace` before provisioning any RBAC or SCM resources, so a missing or inaccessible namespace fails fast instead of surfacing as a misleading 502 from `ProvisionRBAC`. It wraps upstream failures explicitly:
 
 | Error | HTTP status |
 |---|---|
 | `scm.ErrUnauthorized` | 401 |
 | `scm.ErrRepoExists` | 409 |
+| `cluster.ErrNamespaceNotFound` | 404 |
+| `cluster.ErrNamespaceForbidden` | 403 |
 | `errUpstream` (cluster or SCM failure) | 502 |
 | validation failure | 400 |
 | internal error | 500 |
