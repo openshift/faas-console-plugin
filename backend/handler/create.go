@@ -69,6 +69,10 @@ func (h *Handlers) HandleFuncCreate(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, "invalid SCM token")
 		case errors.Is(err, scm.ErrRepoExists):
 			writeError(w, http.StatusConflict, "repository already exists")
+		case errors.Is(err, cluster.ErrNamespaceNotFound):
+			writeError(w, http.StatusNotFound, "namespace does not exist")
+		case errors.Is(err, cluster.ErrNamespaceForbidden):
+			writeError(w, http.StatusForbidden, "namespace access denied")
 		case errors.Is(err, errUpstream):
 			slog.Error("upstream service error", "err", err)
 			writeError(w, http.StatusBadGateway, "failed to reach upstream service")
@@ -100,6 +104,10 @@ func (h *Handlers) createFunction(ctx context.Context, req createRequest, pat, o
 	cl, err := newClusterClient(h.kubeHost, ocpToken, h.caCert)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("connect to cluster: %w", err))
+	}
+
+	if err := cl.CheckNamespace(ctx, req.Namespace); err != nil {
+		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("check namespace: %w", err))
 	}
 
 	provisioned, err := cluster.ProvisionRBAC(ctx, cl, req.Namespace)
