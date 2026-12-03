@@ -821,6 +821,10 @@ github.com/opencontainers/selinux v1.15.1 h1:ERxeh5caJvCzNAKdI8WQbJmB1LDTn4BuaAg
 github.com/opencontainers/selinux v1.15.1/go.mod h1:LenyElirjUHszfxrjuFqC85HIeXZKumHcKMQtnaDlQQ=
 github.com/openshift-pipelines/pipelines-as-code v0.50.2 h1:KTGgAaJOk1Ufn/GwAKS3tWQPcAvQaB9YZ/5aZNMRoAA=
 github.com/openshift-pipelines/pipelines-as-code v0.50.2/go.mod h1:ON0BkmsXGPiqI90S48AP6waBbe9bA6wK0wZihCVaxmI=
+github.com/openshift/api v0.0.0-20260702202555-ef71f942ef6c h1:X1B6zMjD7kmKcuv9Cxs4Zhq/ruJLt7BsywSWKOA9Jn4=
+github.com/openshift/api v0.0.0-20260702202555-ef71f942ef6c/go.mod h1:7WJ3IPaK6nmWT8bDcaNooHqd0H5WepjVqV/10VlkMEM=
+github.com/openshift/client-go v0.0.0-20260703082747-24d059aea27a h1:RfmstmmWz5/23/Tt8gBipICzC1VHQLgGBeQUQ1aWoUA=
+github.com/openshift/client-go v0.0.0-20260703082747-24d059aea27a/go.mod h1:fNuXvm6bMJff2AxiRb9CR5L3a9CLzVgcoSmHZ3l7FgU=
 github.com/openshift/functions v0.0.0-20261207110819-af227cf13bfc h1:CW6lUUGxpoQORlHmKokEhx4xnppXyS1J9zgd9v1FavI=
 github.com/openshift/functions v0.0.0-20261207110819-af227cf13bfc/go.mod h1:Wq3GaZpZE0VUhnZ7xxmTL/nf3G/4eYYkd73saS5HKwA=
 github.com/openshift/source-to-image v1.6.1 h1:JSMmw0kDK1ckuukUd/NgqxFE2zUA3fTJW1p/evoZmTI=
