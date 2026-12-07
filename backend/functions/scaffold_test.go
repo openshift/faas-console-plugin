@@ -4,6 +4,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"knative.dev/func/pkg/builders"
+	"knative.dev/func/pkg/deployers"
 
 	"github.com/openshift/faas-console-plugin/backend/config"
 	"github.com/openshift/faas-console-plugin/backend/scm"
@@ -35,6 +36,7 @@ var _ = Describe("Generate", func() {
 		Expect(funcYAML).To(ContainSubstring("my-func"))
 		Expect(funcYAML).To(ContainSubstring("go"))
 		Expect(funcYAML).To(ContainSubstring("image-registry.openshift-image-registry.svc:5000/default"))
+		Expect(funcYAML).To(ContainSubstring("deployer: " + deployers.Knative))
 
 		Expect(fileMap).To(HaveKey(".github/workflows/func-deploy.yaml"))
 		workflowYAML := fileMap[".github/workflows/func-deploy.yaml"]
