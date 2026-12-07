@@ -12,6 +12,11 @@ import (
 
 var _ = Describe("Generate", func() {
 	It("creates the function source and CI files for a Go function", func() {
+		origSource, origSubpath := config.FuncBinarySource, config.FuncBinarySubpath
+		config.FuncBinarySource = "https://example.com/func.tar.gz"
+		config.FuncBinarySubpath = "func"
+		defer func() { config.FuncBinarySource, config.FuncBinarySubpath = origSource, origSubpath }()
+
 		files, err := Generate(ScaffoldConfig{
 			Name:      "my-func",
 			Runtime:   "go",
@@ -41,7 +46,8 @@ var _ = Describe("Generate", func() {
 		Expect(fileMap).To(HaveKey(".github/workflows/func-deploy.yaml"))
 		workflowYAML := fileMap[".github/workflows/func-deploy.yaml"]
 		Expect(workflowYAML).To(ContainSubstring("FUNC_BUILDER: " + builders.S2I))
-		Expect(workflowYAML).To(ContainSubstring("version: " + config.FuncCLIVersion))
+		Expect(workflowYAML).To(ContainSubstring("binarySource: https://example.com/func.tar.gz"))
+		Expect(workflowYAML).To(ContainSubstring("binarySubpath: func"))
 	})
 
 	It("returns an error when function init fails", func() {

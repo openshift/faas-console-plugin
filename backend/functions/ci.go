@@ -26,9 +26,10 @@ func generateGithubCIFiles(dir string, cfg ScaffoldConfig) error {
 			RegistryLogin: !cfg.InternalRegistry,
 			TestStep:      cigithub.DefaultTestStep,
 			Builder:       builders.S2I,
-			// Pinning to a specific version prevents misleading defaults from the library
-			// and keeps the generated workflow in sync with our knative.dev/func module version.
-			FuncCliVersion: config.FuncCLIVersion,
+			// The operator-configured productized binary URL; when set, the
+			// generated workflow downloads func from it instead of an upstream released binary
+			BinarySource:  config.FuncBinarySource,
+			BinarySubpath: config.FuncBinarySubpath,
 		}),
 		cigithub.WithMessageWriter(io.Discard),
 	)
