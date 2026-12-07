@@ -16,6 +16,9 @@
 {{- if not $clusterID }}
   {{- fail "clusterID could not be determined; set plugin.clusterID to override" }}
 {{- end }}
+{{- if not .Values.plugin.funcBinarySource }}
+  {{- fail "plugin.funcBinarySource is required: the backend refuses to start without FUNC_BINARY_SOURCE" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -58,9 +61,13 @@ spec:
             - "--sa-token-expiry={{ .Values.plugin.saTokenExpiry }}"
             {{- end }}
           env:
-            {{- if .Values.plugin.funcCliVersion }}
-            - name: FUNC_CLI_VERSION
-              value: {{ .Values.plugin.funcCliVersion | quote }}
+            {{- if .Values.plugin.funcBinarySource }}
+            - name: FUNC_BINARY_SOURCE
+              value: {{ .Values.plugin.funcBinarySource | quote }}
+            {{- end }}
+            {{- if .Values.plugin.funcBinarySubpath }}
+            - name: FUNC_BINARY_SUBPATH
+              value: {{ .Values.plugin.funcBinarySubpath | quote }}
             {{- end }}
           livenessProbe:
             httpGet:
