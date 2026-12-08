@@ -150,7 +150,15 @@ var _ = Describe("run argument validation", func() {
 	const (
 		apiServerArg = "--external-api-server-url=https://api.example.com:6443"
 		clusterIDArg = "--cluster-id=test-cluster-id"
+		binarySource = "https://example.com/func"
 	)
+
+	BeforeEach(func() {
+		origSource, origSubpath := config.FuncBinarySource, config.FuncBinarySubpath
+		config.FuncBinarySource = binarySource
+		config.FuncBinarySubpath = ""
+		DeferCleanup(func() { config.FuncBinarySource, config.FuncBinarySubpath = origSource, origSubpath })
+	})
 
 	DescribeTable("refuses to start and says why",
 		func(args []string, want string) {
@@ -166,6 +174,16 @@ var _ = Describe("run argument validation", func() {
 			[]string{apiServerArg, clusterIDArg, "--sa-token-expiry=nonsense"},
 			"failed to parse --sa-token-expiry=nonsense"),
 	)
+
+	It("refuses to start without a binary source", func() {
+		config.FuncBinarySource = ""
+
+		err := run(context.Background(), []string{apiServerArg, clusterIDArg})
+
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("invalid CI configuration"))
+		Expect(err.Error()).To(ContainSubstring("FUNC_BINARY_SOURCE must be set"))
+	})
 
 	It("reports a help request as success, so --help exits zero", func() {
 		Expect(run(context.Background(), []string{"--help"})).To(Succeed())

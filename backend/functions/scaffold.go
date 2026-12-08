@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"knative.dev/func/pkg/deployers"
 	fn "knative.dev/func/pkg/functions"
 
 	"github.com/openshift/faas-console-plugin/backend/scm"
@@ -45,6 +46,8 @@ func Generate(cfg ScaffoldConfig) ([]scm.FileEntry, error) {
 		Registry:  cfg.Registry,
 		Namespace: cfg.Namespace,
 		Template:  "http",
+		// The productized func binary defaults to the raw deployer (upstream defaults to knative)
+		Deployer: deployers.Knative,
 	}); err != nil {
 		return nil, fmt.Errorf("init function: %w", err)
 	}

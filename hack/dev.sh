@@ -161,6 +161,7 @@ start_backend() {
   make build-backend
   (cd backend && go build -buildvcs=false -o ../bin/errserver ./cmd/errserver)
   log::info "Starting Go backend..."
+  # FUNC_BINARY_SOURCE / FUNC_BINARY_SUBPATH backend required envs come from the Makefile export
   ./bin/plugin-backend \
     --http-port "$BACKEND_PORT" \
     --kube-root-ca-path "$CA_FILE" \
@@ -302,6 +303,16 @@ check_prerequisites() {
 
   if ! command -v oc &>/dev/null; then
     log::error "oc CLI not found. Install from https://console.redhat.com/openshift/downloads"
+    exit 1
+  fi
+
+  if [ -z "${FUNC_BINARY_SOURCE:-}" ]; then
+    log::error "FUNC_BINARY_SOURCE is not set. Run via 'make dev' or export it first."
+    exit 1
+  fi
+
+  if [[ "$FUNC_BINARY_SOURCE" == *.tar.gz && -z "${FUNC_BINARY_SUBPATH:-}" ]]; then
+    log::error "FUNC_BINARY_SOURCE is a tar.gz but FUNC_BINARY_SUBPATH is not set; the workflow action requires a subpath for tarball downloads. Run via 'make dev' or export both."
     exit 1
   fi
 

@@ -73,6 +73,10 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("failed to parse --workflow-polling-interval=%s: %v", *workflowPollingInterval, err)
 	}
 
+	if err := config.ValidateBinarySource(); err != nil {
+		return fmt.Errorf("invalid CI configuration: %w", err)
+	}
+
 	config.SCMRegistry = newSCMRegistry(*ghAPIURL, pollInterval)
 	if *ghAPIURL != "" {
 		log.Printf("Using custom GitHub API URL: %s", *ghAPIURL)

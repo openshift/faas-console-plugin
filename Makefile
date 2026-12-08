@@ -22,6 +22,27 @@ NAMESPACE ?= console-functions-plugin
 IMAGE ?= quay.io/redhat-user-workloads/ocp-serverless-tenant/faas-console-plugin:latest
 KUBE_API_SERVER ?= https://api.example.com:6443
 
+# Func binary the generated CI workflows install (the FUNC_BINARY_SOURCE env
+# var the backend requires). The binary must be at least as new as the
+# knative.dev/func replace pin in backend/go.mod: the backend scaffolds with
+# that lib, and the workflow-installed binary must support what the scaffolded
+# YAML uses.
+# CI source (current default): the "ci" release on Marek's artifact mirror,
+# refreshed nightly from the midstream CI image; embeds quay.io references
+# because ROSA clusters cannot use IMDS to mirror quay (the "prod" variant has
+# registry.redhat.io references). Hosted on a personal repo because GitHub
+# Actions cannot be set up on openshift/ repos. Dev, make deploy, and make e2e
+# (which deploys via make deploy) all inherit this default.
+# PROD source: the released CGW artifact, what the functions-operator CSV
+# injects in production. The URL is settled per release; when 2.0.1 ships,
+# fill it in and flip the default below in the same PR that pins
+# backend/go.mod to the release tag.
+FUNC_BINARY_SOURCE_CI ?= https://github.com/maschmid/func-artifacts/releases/download/ci/func-linux-amd64.tar.gz
+FUNC_BINARY_SOURCE_PROD ?= https://mirror.openshift.com/pub/cgw/serverless-functions/<version>/func-linux-amd64.tar.gz
+export FUNC_BINARY_SOURCE ?= $(FUNC_BINARY_SOURCE_CI)
+export FUNC_BINARY_SUBPATH ?= func
+
+
 # The OCP version to develop and test against. This selects the console image
 # for local dev and is used as a reference point for cluster version checks.
 # It is a hard compatibility boundary; the plugin supports only this version, 
