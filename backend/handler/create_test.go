@@ -129,6 +129,33 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			DeferCleanup(func() { newClusterClient = orig })
 		}, http.StatusBadGateway),
 
+		Entry("namespace does not exist", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckNamespace: func(ctx context.Context, namespace string) error {
+					return cluster.ErrNamespaceNotFound
+				},
+			})
+		}, http.StatusNotFound),
+
+		Entry("namespace access denied", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckNamespace: func(ctx context.Context, namespace string) error {
+					return cluster.ErrNamespaceForbidden
+				},
+			})
+		}, http.StatusForbidden),
+
+		Entry("namespace check fails with a generic error", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckNamespace: func(ctx context.Context, namespace string) error {
+					return errors.New("api server unavailable")
+				},
+			})
+		}, http.StatusBadGateway),
+
 		Entry("InitRepo returns ErrRepoExists", func() {
 			withSCMStub(&scm.ClientStub{
 				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
@@ -210,6 +237,39 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			withClusterStub(&cluster.ClientStub{})
 		}, http.StatusBadGateway),
 	)
+
+	It("does not provision RBAC or create the repo when the namespace check fails", func() {
+		calls := map[string]int{}
+		recordCall := func(key string) { calls[key]++ }
+
+		w := doCreate(func() {
+			withSCMStub(&scm.ClientStub{
+				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
+					recordCall("initRepo")
+					return nil
+				},
+				OnDeleteRepo: func(ctx context.Context, owner, repo string) error {
+					recordCall("deleteRepo")
+					return nil
+				},
+			})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckNamespace: func(ctx context.Context, namespace string) error {
+					return cluster.ErrNamespaceNotFound
+				},
+				OnCreateServiceAccount: func(ctx context.Context, namespace string) (bool, error) {
+					recordCall("createServiceAccount")
+					return true, nil
+				},
+				OnDeleteServiceAccount: func(ctx context.Context, namespace string) error {
+					recordCall("deleteServiceAccount")
+					return nil
+				},
+			})
+		})
+		Expect(w.Code).To(Equal(http.StatusNotFound))
+		Expect(calls).To(BeEmpty())
+	})
 
 	It("returns 400 for a malformed request body", func() {
 		h := &Handlers{}
