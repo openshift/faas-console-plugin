@@ -1,13 +1,13 @@
 // PDF Transcriber Function Handler (Quarkus / JAX-RS)
 //
 // Serves a SPA on GET / where users upload a PDF.
-// POST /upload sends the PDF to Claude on Vertex AI and returns the transcript.
+// POST /upload sends the PDF to Claude through an Anthropic-compatible API
+// (for example the EnMaaS gateway) and returns the transcript.
 //
 // See pdf-transcriber/README.md for setup instructions.
 
 package functions;
 
-import com.anthropic.vertex.backends.VertexBackend;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.models.messages.Base64PdfSource;
@@ -15,7 +15,6 @@ import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.DocumentBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.Model;
 import com.anthropic.models.messages.TextBlockParam;
 
 import jakarta.annotation.PostConstruct;
@@ -31,10 +30,6 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
-import com.google.auth.oauth2.GoogleCredentials;
-
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.Base64;
@@ -44,36 +39,37 @@ import java.util.List;
 @ApplicationScoped
 public class Function {
 
+    private static final String DEFAULT_MODEL = "claude-sonnet-5-5";
+
     private AnthropicClient client;
+    private String model;
+    // Set when required configuration is missing. Reported on upload instead
+    // of failing bean creation, so the UI on GET / still loads.
+    private String configError;
 
     @PostConstruct
     void init() {
-        String projectId = System.getenv("ANTHROPIC_VERTEX_PROJECT_ID");
-        String region = System.getenv("CLOUD_ML_REGION");
-        if (region == null) {
-            region = "us-east5";
+        String apiKey = System.getenv("ANTHROPIC_API_KEY");
+        String baseUrl = System.getenv("ANTHROPIC_BASE_URL");
+        String configuredModel = System.getenv("ANTHROPIC_MODEL");
+        model = isBlank(configuredModel) ? DEFAULT_MODEL : configuredModel;
+
+        if (isBlank(apiKey)) {
+            configError = "ANTHROPIC_API_KEY environment variable is not set";
+            return;
         }
 
-        String gcpCredentials = System.getenv("GCP_CREDENTIALS");
-        if (gcpCredentials == null || gcpCredentials.isEmpty()) {
-            throw new RuntimeException("GCP_CREDENTIALS environment variable is not set");
+        AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
+            .apiKey(apiKey)
+            .timeout(Duration.ofMinutes(5));
+        if (!isBlank(baseUrl)) {
+            builder.baseUrl(baseUrl);
         }
+        client = builder.build();
+    }
 
-        try {
-            GoogleCredentials credentials = GoogleCredentials.fromStream(
-                new ByteArrayInputStream(gcpCredentials.getBytes(StandardCharsets.UTF_8)));
-
-            client = AnthropicOkHttpClient.builder()
-                .backend(VertexBackend.builder()
-                    .project(projectId)
-                    .region(region)
-                    .googleCredentials(credentials)
-                    .build())
-                .timeout(Duration.ofMinutes(5))
-                .build();
-        } catch (java.io.IOException e) {
-            throw new RuntimeException("Failed to load Google credentials", e);
-        }
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     @GET
@@ -90,6 +86,9 @@ public class Function {
         if (file == null || file.uploadedFile() == null) {
             return Response.status(400).entity("No file uploaded").build();
         }
+        if (configError != null) {
+            return Response.status(500).entity(configError).build();
+        }
 
         try {
             byte[] pdfBytes = Files.readAllBytes(file.uploadedFile());
@@ -100,7 +99,7 @@ public class Function {
                 .build();
 
             MessageCreateParams params = MessageCreateParams.builder()
-                .model(Model.CLAUDE_SONNET_4_5)
+                .model(model)
                 .maxTokens(64000L)
                 .addUserMessageOfBlockParams(List.of(
                     ContentBlockParam.ofDocument(doc),
