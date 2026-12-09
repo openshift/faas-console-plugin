@@ -94,9 +94,6 @@ func TestRun(t *testing.T) {
 	}
 	t.Log("backend args:", args)
 
-	// TBF: I may remove this synctest for fake timing and do it with real timers.
-	// The synctest is very, very fragile and requires additional steps like injecting listen function.
-	// Since this is e2e-ish test it would be for the best to use real time with some small durations (e.g. 500ms).
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
