@@ -40,7 +40,7 @@ const (
 	githubPAT      = "alice-pat"
 )
 
-func TestWorkflowWatch(t *testing.T) {
+func TestRun(t *testing.T) {
 
 	var err error
 
@@ -162,6 +162,7 @@ func TestWorkflowWatch(t *testing.T) {
 		}
 
 		var workflowRuns, appErrors atomic.Int32
+		var scanErr atomic.Pointer[error]
 		go func() {
 			scanner := bufio.NewScanner(resp.Body)
 			for scanner.Scan() {
@@ -176,7 +177,17 @@ func TestWorkflowWatch(t *testing.T) {
 					appErrors.Add(1)
 				}
 			}
+			if err := scanner.Err(); err != nil {
+				scanErr.Store(&err)
+			}
 		}()
+
+		scanFailure := func() string {
+			if err := scanErr.Load(); err != nil {
+				return fmt.Sprintf(", stream reader stopped: %v", *err)
+			}
+			return ""
+		}
 
 		time.Sleep(time.Second * 9)
 
@@ -184,8 +195,8 @@ func TestWorkflowWatch(t *testing.T) {
 			t.Fatal("unexpected app-error")
 		}
 
-		if workflowRuns.Load() != 1 {
-			t.Fatal("expected exactly one workflow runs event")
+		if n := workflowRuns.Load(); n != 1 {
+			t.Fatalf("expected exactly one workflow runs event, got %d%s", n, scanFailure())
 		}
 
 		time.Sleep(time.Second * 2)
@@ -194,8 +205,8 @@ func TestWorkflowWatch(t *testing.T) {
 			t.Fatal("unexpected app-error")
 		}
 
-		if workflowRuns.Load() != 2 {
-			t.Fatal("expected exactly two workflow runs event")
+		if n := workflowRuns.Load(); n != 2 {
+			t.Fatalf("expected exactly two workflow runs events, got %d%s", n, scanFailure())
 		}
 
 		cancel()
