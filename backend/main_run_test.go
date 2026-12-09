@@ -25,6 +25,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/openshift/faas-console-plugin/backend/config"
 	"github.com/openshift/faas-console-plugin/backend/testutil"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -43,6 +44,9 @@ const (
 func TestRun(t *testing.T) {
 
 	var err error
+
+	originalSCMRegistry := config.SCMRegistry
+	t.Cleanup(func() { config.SCMRegistry = originalSCMRegistry })
 
 	// Whatever can be initialized outside the synctest bubble should be.
 	fakeGH := httptest.NewServer(closeConnections(fakeWorkflowGitHub()))
@@ -120,11 +124,13 @@ func TestRun(t *testing.T) {
 			},
 		}
 
-		var runErr error
 		var runExited = make(chan struct{})
 		go func() {
 			defer close(runExited)
-			runErr = run(ctx, args, withListen(listen))
+			defer listener.Close()
+			if err := run(ctx, args, withListen(listen)); err != nil {
+				t.Error(err)
+			}
 		}()
 
 		loginReq, err := http.NewRequestWithContext(ctx, "POST", backendURL+"/api/v1/scm/github/credential",
@@ -211,9 +217,6 @@ func TestRun(t *testing.T) {
 
 		cancel()
 		<-runExited
-		if runErr != nil {
-			t.Fatal(runErr)
-		}
 	})
 }
 
@@ -244,6 +247,11 @@ users:
 func fakeWorkflowGitHub() http.Handler {
 	var polls atomic.Int32
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+githubPAT {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": "Bad credentials"})
+			return
+		}
 		switch {
 		case r.URL.Path == "/user":
 			_ = json.NewEncoder(w).Encode(map[string]string{"login": ghUsername})
