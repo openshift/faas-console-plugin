@@ -34,20 +34,43 @@ on every push. The demo shows that full loop.
      -n pdf-transcriber
    ```
 
-4. **GitHub Personal Access Token** with _Repository access_ set to _All
-   repositories_ and these repository permissions, per the
+4. **GitHub Personal Access Token.** A
+   [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   is recommended, with **Repository access** set to **All repositories**
+   (the console creates a new repository for each function) and these
+   **Repository permissions**, per the
    [official documentation](https://openshift-knative.github.io/docs/docs/latest/serverless-2/console-plugin.html#prerequisites):
-   _Administration_, _Contents_, _Secrets_, _Variables_, and _Workflows_
-   (read and write), plus _Actions_ (read-only).
+
+   | Permission     | Access         | Used for                                                                 |
+   | -------------- | -------------- | ------------------------------------------------------------------------ |
+   | Administration | Read and write | Create the function repository (and delete it again if creation fails)  |
+   | Contents       | Read and write | Push the function code, read files in the editor                        |
+   | Workflows      | Read and write | Push the GitHub Actions workflow file (`.github/workflows/func-deploy.yaml`) |
+   | Secrets        | Read and write | Store the cluster credentials (`KUBECONFIG`) as an Actions secret       |
+   | Variables      | Read and write | Store the `CLUSTER_ID` and `KUBECONFIG_EXPIRE_AT` Actions variables      |
+   | Actions        | Read-only      | Show the workflow run status in the functions list                      |
+
+   Alternatively, use a [classic token](https://github.com/settings/tokens/new)
+   with the `repo` and `workflow` scopes, plus `delete_repo` so the console
+   can remove the repository again if function creation fails (see
+   [Troubleshooting](#troubleshooting)).
 5. **A test PDF** to upload at the end.
+
+> **Note on console perspectives:** Since OpenShift 4.19 the console shows a
+> single unified view (labeled **Core platform** at the top of the sidebar),
+> and the **Developer** perspective is disabled by default. This walkthrough
+> works in the default view. If a cluster admin has enabled the Developer
+> perspective, a perspective switcher appears at the top of the sidebar
+> instead, and **FaaS** is also available in the Developer perspective
+> sidebar.
 
 ## Walkthrough
 
 ### Step 1: Open the FaaS section
 
-In the **Administrator** perspective, expand **Workloads** and click
-**FaaS**. If the Developer perspective is enabled, **FaaS** also appears in
-that perspective's navigation.
+In the sidebar, expand **Workloads** and click **FaaS** (the last item in the
+**Workloads** section). If you use the Developer perspective, click **FaaS**
+in its sidebar instead.
 
 ![Step 1: FaaS in the Workloads navigation](screenshots/01-faas-nav.png)
 
@@ -57,6 +80,10 @@ Open the **Functions** page. If GitHub is not connected yet, the **Connect to
 GitHub** dialog opens automatically. You can also click **Connect to GitHub**
 in the top-right corner. Enter the Personal Access Token and click
 **Connect**. The connection is stored per user on the cluster.
+
+After connecting, your GitHub avatar and login appear in the top-right corner
+(its menu offers **Go to GitHub** and **Disconnect**), and the **Create
+function** button is enabled.
 
 ![Step 2: Connect to GitHub dialog](screenshots/02-connect-github.png)
 
@@ -75,8 +102,13 @@ already lists functions) and fill in the settings:
 | Namespace  | `pdf-transcriber`                                                               |
 | Registry   | auto-filled: `image-registry.openshift-image-registry.svc:5000/pdf-transcriber` |
 
-Add environment variables in the **Environment Variables** section. Both
-are required:
+Type the namespace exactly, without leading or trailing spaces. The **Secret**
+dropdown below only lists Secrets from the namespace entered here.
+
+Click **Add environment variable** once. This shows three groups: plain
+environment variables, **Secrets**, and **ConfigMaps**, each with its own
+**Add key/value** button for more rows. Add these variables; both are
+required. Leave the **ConfigMaps** group empty.
 
 - Plain values:
   - `ANTHROPIC_BASE_URL` = the EnMaaS gateway URL (the `ANTHROPIC_BASE_URL`
@@ -166,12 +198,20 @@ change.
 Click **Back to Functions** to follow the deployment in the function list. If
 there are unsaved changes, a confirmation prompt asks before leaving.
 
+While the new workflow run is in progress, the spinning icon is shown next to
+the status. The status stays **Running** during this time, because the
+previous version keeps serving until the new one is deployed. Wait for the
+spinner to disappear, which takes a few minutes. If the run fails, a warning
+icon (tooltip: *Latest workflow run failed*) appears instead; click it to
+open the failed run on GitHub.
+
 ![Step 6: Save and Deploy](screenshots/06-save-deploy.png)
 
 ### Step 7: Use the function
 
-When the function is **Running** again, click its link in the **URL** column
-of the function list. The **PDF Transcriber** page opens. Choose a PDF and
+When the workflow run has finished, click the function's link in the **URL**
+column of the function list (named after the function's route, for example
+`pdf-transcriber-pdf-transcriber`). The **PDF Transcriber** page opens. Choose a PDF and
 click **Transcribe**. The PDF is sent to Claude through the EnMaaS gateway,
 and the transcript appears in the **Transcript** panel below, with a **Copy**
 button. Larger documents can take a minute or more.
@@ -203,6 +243,34 @@ you no longer need them.
 
 ## Troubleshooting
 
+- **Creating the function in Step 3 fails and the form stays open**: check
+  your GitHub token against the permissions in [Prerequisites](#prerequisites).
+  - With a fine-grained token, a missing permission is reported as _Your
+    GitHub session has expired_ and _Error creating function: invalid SCM
+    token_, although the token itself is valid. A missing **Variables**
+    permission is the most likely cause. You can edit the token's
+    permissions on GitHub without reconnecting it in the console.
+  - With a classic token, a missing `workflow` scope means the console
+    creates the repository but cannot push the scaffolded project. The
+    plugin backend logs `failed to push files ... create tree: ... 404 Not
+    Found` (`oc logs -n openshift-operators deploy/console-functions-plugin`).
+  - If the token cannot delete repositories (classic token without
+    `delete_repo`), the console cannot remove the partially created
+    repository, and creating the function again fails because the name is
+    taken. Delete the repository on GitHub, connect a token with the required
+    permissions (avatar menu > **Disconnect**, then **Connect to GitHub**),
+    and try again.
+- **The Secret dropdown in Step 3 is empty**: check that the **Namespace**
+  field is exactly `pdf-transcriber`, without spaces (the **Registry** field
+  shows the namespace in use), and that you are using the **Secret** dropdown
+  in the **Secrets** group, not the **ConfigMap** dropdown.
+- **Function stays in Not deployed**: check the workflow run in the
+  repository's **Actions** tab on GitHub (open the function in the editor and
+  click the **Repository** link), and check operator health with
+  `oc get csv -A | grep serverless`.
+- **Build fails with compilation errors**: verify that `Function.java`,
+  `pom.xml`, `application.properties` and both test files were replaced in
+  Step 5. The scaffolded `pom.xml` does not include the Anthropic SDK.
 - **Uploads return `ANTHROPIC_API_KEY environment variable is not set`**: the
   `ANTHROPIC_API_KEY` Secret reference is missing from `func.yaml`. Add it in
   the editor (Step 5) and click **Save & Deploy**.
