@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(oc whoami*), Bash(oc get *), Bash(oc create *), Bash(oc apply *), Bash(oc new-project *), Bash(oc project *), Bash(oc delete pipelinerun *), Bash(func create *), Bash(func deploy *), Bash(func info *), Bash(func version*), Bash(command -v *), Bash(ls *), Bash(cat *), Bash(test *), Bash(pwd), Bash(for *), Bash(brew install *), Bash(brew tap *), Bash(brew trust *), Bash(gcloud auth *), Bash(cp demo/pdf-transcriber/*), Bash(rm -f pdf-transcriber/src/*), Bash(sleep *), Bash(printenv *), Bash(echo $*), Read, Edit, AskUserQuestion
+allowed-tools: Bash(oc whoami*), Bash(oc get *), Bash(oc create *), Bash(oc apply *), Bash(oc new-project *), Bash(oc project *), Bash(oc delete pipelinerun *), Bash(func create *), Bash(func deploy *), Bash(func info *), Bash(func version*), Bash(command -v *), Bash(ls *), Bash(cat *), Bash(test *), Bash(pwd), Bash(for *), Bash(brew install *), Bash(brew tap *), Bash(brew trust *), Bash(cp demo/pdf-transcriber/*), Bash(rm -f pdf-transcriber/src/*), Bash(sleep *), Read, Edit, AskUserQuestion
 description: Deploy the PDF transcriber demo to an OpenShift cluster
 ---
 
@@ -9,12 +9,15 @@ Walk the user through the full end-to-end flow: install prerequisites, log into 
 
 ## Variables
 
-Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in the values. Then read `demo/pdf-transcriber/.env` to load `ANTHROPIC_VERTEX_PROJECT_ID` and `CLOUD_ML_REGION`. If either value is empty, ask the user to fill them in and re-read. Do not proceed without values for both.
+The function calls Claude through the EnMaaS gateway (Anthropic-compatible API). It needs an EnMaaS API key; no GCP project or Google credentials are used.
+
+Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in `ANTHROPIC_API_KEY` with their EnMaaS API key. If they use Claude Code with EnMaaS, the key is in the `env` block of `~/.claude/settings.json`. Then read `demo/pdf-transcriber/.env` and check that `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` both have values. If either is empty, ask the user to fill it in and re-read. Do not proceed without both.
+
+Never print, echo, or repeat the API key value, and never pass it on a command line. Refer to it only by name; the cluster Secret is created from the `.env` file in Phase 5.
 
 - NAMESPACE: `pdf-transcriber`
-- ADC_FILE: `$HOME/.config/gcloud/application_default_credentials.json`
-- GCP_PROJECT: `ANTHROPIC_VERTEX_PROJECT_ID` from `demo/pdf-transcriber/.env`
-- GCP_REGION: `CLOUD_ML_REGION` from `demo/pdf-transcriber/.env`
+- API_KEY_SECRET: `enmaas-api-key` (Secret with key `ANTHROPIC_API_KEY`)
+- BASE_URL: `ANTHROPIC_BASE_URL` from `demo/pdf-transcriber/.env`
 - DEMO_DIR: `demo/pdf-transcriber`
 - PROJECT_DIR: `pdf-transcriber`
 
@@ -33,29 +36,9 @@ brew trust knative-sandbox/kn-plugins
 brew install func
 ```
 
-### 1.2 Google Cloud SDK
-
-Check `command -v gcloud`. If missing:
-```sh
-brew install google-cloud-sdk
-```
-
-### 1.3 oc CLI
+### 1.2 oc CLI
 
 Check `command -v oc`. If missing, tell the user to install it from https://console.redhat.com/openshift/downloads and stop.
-
-### 1.4 Google Cloud auth
-
-Check if the user is logged into gcloud:
-```sh
-gcloud auth list --filter=status:ACTIVE --format="value(account)" 2>/dev/null
-```
-
-If no active account, ask the user to run `gcloud auth login` in a separate terminal (it opens a browser for OAuth). Wait for them to confirm before continuing.
-
-### 1.5 GCP Application Default Credentials
-
-Check if `$HOME/.config/gcloud/application_default_credentials.json` exists. If missing, ask the user to run `gcloud auth application-default login` in a separate terminal. This is a separate auth step from `gcloud auth login`. The ADC file is what the Java SDK uses and gets mounted as a secret on the cluster. Wait for them to confirm before continuing.
 
 ---
 
@@ -111,9 +94,9 @@ Do NOT rewrite `func.yaml` from scratch. The `func` CLI generates fields like `c
   - `MAVEN_S2I_ARTIFACT_DIRS` = `target/quarkus-app`
   - `S2I_SOURCE_DEPLOYMENTS_FILTER` = `lib quarkus-run.jar app quarkus`
 - Add these to `run.envs` if not already present:
-  - `ANTHROPIC_VERTEX_PROJECT_ID` = value loaded from `demo/pdf-transcriber/.env`
-  - `CLOUD_ML_REGION` = value loaded from `demo/pdf-transcriber/.env`
-  - `GCP_CREDENTIALS` = `{{ secret:gcp-adc:application_default_credentials.json }}`
+  - `ANTHROPIC_BASE_URL` = value loaded from `demo/pdf-transcriber/.env`
+  - `ANTHROPIC_API_KEY` = `{{ secret:enmaas-api-key:ANTHROPIC_API_KEY }}` (a Secret reference; never put the key value in `func.yaml`)
+- Remove these from `run.envs` and `run.volumes` if present from an older Vertex AI setup: `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GCP_CREDENTIALS`, `GOOGLE_APPLICATION_CREDENTIALS`, and the `gcp-adc` volume.
 
 Show the user the planned changes and confirm before editing.
 
@@ -231,13 +214,17 @@ Poll until the Pipelines CSV shows `Succeeded` (every 10s, up to 5 minutes).
 oc new-project pdf-transcriber 2>/dev/null || oc project pdf-transcriber
 ```
 
-### 5.2 Create GCP credentials secret
+### 5.2 Create EnMaaS API key secret
+
+Create the Secret from the `.env` file so the key never appears on a command line. This stores both `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` as keys; the function reads the API key from it.
 
 ```sh
-oc create secret generic gcp-adc \
-  --from-file=application_default_credentials.json=$HOME/.config/gcloud/application_default_credentials.json \
-  -n pdf-transcriber 2>/dev/null || echo "Secret gcp-adc already exists."
+oc create secret generic enmaas-api-key \
+  --from-env-file=demo/pdf-transcriber/.env \
+  -n pdf-transcriber 2>/dev/null || echo "Secret enmaas-api-key already exists."
 ```
+
+If it already exists and the user changed the key in `.env`, ask before replacing it with `oc delete secret enmaas-api-key -n pdf-transcriber` followed by the command above.
 
 ### 5.3 Wait for pipeline ServiceAccount
 
@@ -276,6 +263,8 @@ Common failures:
   func deploy --remote --namespace pdf-transcriber
   ```
 - **Build errors**: check task run logs for compilation or image build failures.
+- **Upload returns `ANTHROPIC_API_KEY environment variable is not set`**: the Secret reference in `func.yaml` is missing or the `enmaas-api-key` Secret does not exist in the namespace.
+- **Upload returns 401/403 from the gateway**: the EnMaaS key is invalid or expired. Update `.env`, recreate the Secret (5.2), and redeploy.
 - **Operator issues**: check `oc get csv -A` for unhealthy operators.
 
 ### 6.3 Report
