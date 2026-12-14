@@ -23,8 +23,12 @@ const (
 )
 
 var (
-	ErrNamespaceForbidden = errors.New("namespace access denied")
-	ErrNamespaceNotFound  = errors.New("namespace not found")
+	ErrProjectForbidden = errors.New("project access denied")
+	ErrProjectNotFound  = errors.New("project not found")
+	// ErrResourceForbidden reports that the caller may not access a resource
+	// inside a project, such as listing its Secrets, even if the project
+	// itself is accessible.
+	ErrResourceForbidden = errors.New("resource access denied")
 )
 
 type Client interface {
@@ -36,12 +40,18 @@ type Client interface {
 	DeleteRoleBinding(ctx context.Context, namespace string) error
 	CreateImageBuilderBinding(ctx context.Context, namespace string) (bool, error)
 	DeleteImageBuilderBinding(ctx context.Context, namespace string) error
-	RequestToken(ctx context.Context, namespace string, saTokenExpirty int64) (*authenticationv1.TokenRequestStatus, error)
-	CheckNamespace(ctx context.Context, namespace string) error
+	RequestToken(ctx context.Context, namespace string, saTokenExpiry int64) (*authenticationv1.TokenRequestStatus, error)
+	CheckProject(ctx context.Context, project string) error
 	ListProjects(ctx context.Context) ([]string, error)
-	CanCreateNamespaces(ctx context.Context) (bool, error)
-	ListSecrets(ctx context.Context, namespace string) ([]KeyedResource, error)
-	ListConfigMaps(ctx context.Context, namespace string) ([]KeyedResource, error)
+	ListSecrets(ctx context.Context, project string) ([]KeyedResource, error)
+	ListConfigMaps(ctx context.Context, project string) ([]KeyedResource, error)
+}
+
+// KeyedResource is a Secret or ConfigMap reduced to its name and key names.
+// Values are never included.
+type KeyedResource struct {
+	Name string   `json:"name"`
+	Keys []string `json:"keys"`
 }
 
 // New creates a cluster client authenticated with token.
@@ -53,7 +63,7 @@ func New(host, token string, caCert []byte) (Client, error) {
 		return nil, err
 	}
 
-	clientset, err := kubernetes.NewForConfig(cfg)
+	kubeClient, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create kubernetes client: %w", err)
 	}
@@ -61,19 +71,19 @@ func New(host, token string, caCert []byte) (Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create project client: %w", err)
 	}
-	return &k8sClient{clientset: clientset, projects: projectClient}, nil
+	return &k8sClient{kubeClient: kubeClient, projectClient: projectClient}, nil
 }
 
 type k8sClient struct {
-	clientset kubernetes.Interface
-	projects  projectclientset.Interface
+	kubeClient    kubernetes.Interface
+	projectClient projectclientset.Interface
 }
 
 func (c *k8sClient) CreateServiceAccount(ctx context.Context, namespace string) (bool, error) {
 	sa := &corev1.ServiceAccount{
 		ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: namespace},
 	}
-	_, err := c.clientset.CoreV1().ServiceAccounts(namespace).Create(ctx, sa, metav1.CreateOptions{})
+	_, err := c.kubeClient.CoreV1().ServiceAccounts(namespace).Create(ctx, sa, metav1.CreateOptions{})
 	if k8serrors.IsAlreadyExists(err) {
 		return false, nil
 	}
@@ -84,7 +94,7 @@ func (c *k8sClient) CreateServiceAccount(ctx context.Context, namespace string) 
 }
 
 func (c *k8sClient) DeleteServiceAccount(ctx context.Context, namespace string) error {
-	err := c.clientset.CoreV1().ServiceAccounts(namespace).Delete(ctx, saName, metav1.DeleteOptions{})
+	err := c.kubeClient.CoreV1().ServiceAccounts(namespace).Delete(ctx, saName, metav1.DeleteOptions{})
 	if k8serrors.IsNotFound(err) {
 		return nil
 	}
@@ -96,7 +106,7 @@ func (c *k8sClient) DeleteServiceAccount(ctx context.Context, namespace string) 
 
 func (c *k8sClient) ApplyRole(ctx context.Context, namespace string) (bool, error) {
 	body := roleBody(namespace)
-	_, err := c.clientset.RbacV1().Roles(namespace).Create(ctx, body, metav1.CreateOptions{})
+	_, err := c.kubeClient.RbacV1().Roles(namespace).Create(ctx, body, metav1.CreateOptions{})
 	if err == nil {
 		return true, nil
 	}
@@ -104,7 +114,7 @@ func (c *k8sClient) ApplyRole(ctx context.Context, namespace string) (bool, erro
 		return false, fmt.Errorf("create role: %w", err)
 	}
 
-	existing, err := c.clientset.RbacV1().Roles(namespace).Get(ctx, roleName, metav1.GetOptions{})
+	existing, err := c.kubeClient.RbacV1().Roles(namespace).Get(ctx, roleName, metav1.GetOptions{})
 	if err != nil {
 		return false, fmt.Errorf("get existing role: %w", err)
 	}
@@ -112,14 +122,14 @@ func (c *k8sClient) ApplyRole(ctx context.Context, namespace string) (bool, erro
 		return false, fmt.Errorf("role metadata missing resourceVersion")
 	}
 	body.ResourceVersion = existing.ResourceVersion
-	if _, err = c.clientset.RbacV1().Roles(namespace).Update(ctx, body, metav1.UpdateOptions{}); err != nil {
+	if _, err = c.kubeClient.RbacV1().Roles(namespace).Update(ctx, body, metav1.UpdateOptions{}); err != nil {
 		return false, fmt.Errorf("update role: %w", err)
 	}
 	return false, nil
 }
 
 func (c *k8sClient) DeleteRole(ctx context.Context, namespace string) error {
-	err := c.clientset.RbacV1().Roles(namespace).Delete(ctx, roleName, metav1.DeleteOptions{})
+	err := c.kubeClient.RbacV1().Roles(namespace).Delete(ctx, roleName, metav1.DeleteOptions{})
 	if k8serrors.IsNotFound(err) {
 		return nil
 	}
@@ -139,7 +149,7 @@ func (c *k8sClient) CreateRoleBinding(ctx context.Context, namespace string) (bo
 			Name:     roleName,
 		},
 	}
-	_, err := c.clientset.RbacV1().RoleBindings(namespace).Create(ctx, rb, metav1.CreateOptions{})
+	_, err := c.kubeClient.RbacV1().RoleBindings(namespace).Create(ctx, rb, metav1.CreateOptions{})
 	if k8serrors.IsAlreadyExists(err) {
 		return false, nil
 	}
@@ -150,7 +160,7 @@ func (c *k8sClient) CreateRoleBinding(ctx context.Context, namespace string) (bo
 }
 
 func (c *k8sClient) DeleteRoleBinding(ctx context.Context, namespace string) error {
-	err := c.clientset.RbacV1().RoleBindings(namespace).Delete(ctx, roleName, metav1.DeleteOptions{})
+	err := c.kubeClient.RbacV1().RoleBindings(namespace).Delete(ctx, roleName, metav1.DeleteOptions{})
 	if k8serrors.IsNotFound(err) {
 		return nil
 	}
@@ -171,7 +181,7 @@ func (c *k8sClient) CreateImageBuilderBinding(ctx context.Context, namespace str
 			Name:     "system:image-builder",
 		},
 	}
-	_, err := c.clientset.RbacV1().RoleBindings(namespace).Create(ctx, rb, metav1.CreateOptions{})
+	_, err := c.kubeClient.RbacV1().RoleBindings(namespace).Create(ctx, rb, metav1.CreateOptions{})
 	if k8serrors.IsAlreadyExists(err) {
 		return false, nil
 	}
@@ -183,7 +193,7 @@ func (c *k8sClient) CreateImageBuilderBinding(ctx context.Context, namespace str
 
 func (c *k8sClient) DeleteImageBuilderBinding(ctx context.Context, namespace string) error {
 	name := saName + "-image-builder"
-	err := c.clientset.RbacV1().RoleBindings(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+	err := c.kubeClient.RbacV1().RoleBindings(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 	if k8serrors.IsNotFound(err) {
 		return nil
 	}
@@ -194,7 +204,7 @@ func (c *k8sClient) DeleteImageBuilderBinding(ctx context.Context, namespace str
 }
 
 func (c *k8sClient) RequestToken(ctx context.Context, namespace string, saTokenExpiry int64) (*authenticationv1.TokenRequestStatus, error) {
-	result, err := c.clientset.CoreV1().ServiceAccounts(namespace).CreateToken(ctx, saName, &authenticationv1.TokenRequest{
+	result, err := c.kubeClient.CoreV1().ServiceAccounts(namespace).CreateToken(ctx, saName, &authenticationv1.TokenRequest{
 		Spec: authenticationv1.TokenRequestSpec{
 			ExpirationSeconds: &saTokenExpiry,
 		},
@@ -206,35 +216,20 @@ func (c *k8sClient) RequestToken(ctx context.Context, namespace string, saTokenE
 	return &result.Status, nil
 }
 
-func (c *k8sClient) CheckNamespace(ctx context.Context, namespace string) error {
-	_, err := c.clientset.CoreV1().Namespaces().Get(ctx, namespace, metav1.GetOptions{})
-	if k8serrors.IsNotFound(err) {
-		return ErrNamespaceNotFound
-	}
-	if k8serrors.IsForbidden(err) {
-		return ErrNamespaceForbidden
-	}
-	if err != nil {
-		return fmt.Errorf("get namespace %s: %w", namespace, err)
-	}
-	return nil
-}
-
 type ClientStub struct {
 	OnCreateServiceAccount      func(ctx context.Context, namespace string) (bool, error)
 	OnApplyRole                 func(ctx context.Context, namespace string) (bool, error)
 	OnCreateRoleBinding         func(ctx context.Context, namespace string) (bool, error)
 	OnCreateImageBuilderBinding func(ctx context.Context, namespace string) (bool, error)
 	OnRequestToken              func(ctx context.Context, namespace string, saTokenExpiry int64) (*authenticationv1.TokenRequestStatus, error)
-	OnCheckNamespace            func(ctx context.Context, namespace string) error
+	OnCheckProject              func(ctx context.Context, project string) error
 	OnDeleteServiceAccount      func(ctx context.Context, namespace string) error
 	OnDeleteRole                func(ctx context.Context, namespace string) error
 	OnDeleteRoleBinding         func(ctx context.Context, namespace string) error
 	OnDeleteImageBuilderBinding func(ctx context.Context, namespace string) error
 	OnListProjects              func(ctx context.Context) ([]string, error)
-	OnCanCreateNamespaces       func(ctx context.Context) (bool, error)
-	OnListSecrets               func(ctx context.Context, namespace string) ([]KeyedResource, error)
-	OnListConfigMaps            func(ctx context.Context, namespace string) ([]KeyedResource, error)
+	OnListSecrets               func(ctx context.Context, project string) ([]KeyedResource, error)
+	OnListConfigMaps            func(ctx context.Context, project string) ([]KeyedResource, error)
 }
 
 func (s *ClientStub) CreateServiceAccount(ctx context.Context, namespace string) (bool, error) {
@@ -275,9 +270,9 @@ func (s *ClientStub) RequestToken(ctx context.Context, namespace string, saToken
 	}, nil
 }
 
-func (s *ClientStub) CheckNamespace(ctx context.Context, namespace string) error {
-	if s.OnCheckNamespace != nil {
-		return s.OnCheckNamespace(ctx, namespace)
+func (s *ClientStub) CheckProject(ctx context.Context, project string) error {
+	if s.OnCheckProject != nil {
+		return s.OnCheckProject(ctx, project)
 	}
 	return nil
 }
@@ -314,26 +309,19 @@ func (s *ClientStub) ListProjects(ctx context.Context) ([]string, error) {
 	if s.OnListProjects != nil {
 		return s.OnListProjects(ctx)
 	}
-	return nil, nil
+	return []string{}, nil
 }
 
-func (s *ClientStub) CanCreateNamespaces(ctx context.Context) (bool, error) {
-	if s.OnCanCreateNamespaces != nil {
-		return s.OnCanCreateNamespaces(ctx)
-	}
-	return false, nil
-}
-
-func (s *ClientStub) ListSecrets(ctx context.Context, namespace string) ([]KeyedResource, error) {
+func (s *ClientStub) ListSecrets(ctx context.Context, project string) ([]KeyedResource, error) {
 	if s.OnListSecrets != nil {
-		return s.OnListSecrets(ctx, namespace)
+		return s.OnListSecrets(ctx, project)
 	}
 	return []KeyedResource{}, nil
 }
 
-func (s *ClientStub) ListConfigMaps(ctx context.Context, namespace string) ([]KeyedResource, error) {
+func (s *ClientStub) ListConfigMaps(ctx context.Context, project string) ([]KeyedResource, error) {
 	if s.OnListConfigMaps != nil {
-		return s.OnListConfigMaps(ctx, namespace)
+		return s.OnListConfigMaps(ctx, project)
 	}
 	return []KeyedResource{}, nil
 }

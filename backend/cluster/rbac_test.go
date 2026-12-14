@@ -15,7 +15,7 @@ var _ = Describe("ProvisionRBAC", func() {
 
 	It("creates all resources and reports them as provisioned", func() {
 		cs := fake.NewSimpleClientset()
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		p, err := ProvisionRBAC(context.Background(), cl, "default")
 
@@ -30,7 +30,7 @@ var _ = Describe("ProvisionRBAC", func() {
 		existingRole := roleBody("default")
 		existingRole.ResourceVersion = "1"
 		cs := fake.NewSimpleClientset(existingRole)
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		_, err := cl.CreateServiceAccount(context.Background(), "default")
 		Expect(err).NotTo(HaveOccurred())
@@ -53,7 +53,7 @@ var _ = Describe("ProvisionRBAC", func() {
 		cs.PrependReactor("create", "serviceaccounts", func(action k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, forbiddenFor("serviceaccounts")
 		})
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		_, err := ProvisionRBAC(context.Background(), cl, "default")
 
@@ -66,7 +66,7 @@ var _ = Describe("ProvisionRBAC", func() {
 		cs.PrependReactor("create", "roles", func(action k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, forbiddenFor("roles")
 		})
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		_, err := ProvisionRBAC(context.Background(), cl, "default")
 
@@ -79,7 +79,7 @@ var _ = Describe("ProvisionRBAC", func() {
 		cs.PrependReactor("create", "rolebindings", func(action k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, forbiddenFor("rolebindings")
 		})
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		_, err := ProvisionRBAC(context.Background(), cl, "default")
 
@@ -97,7 +97,7 @@ var _ = Describe("ProvisionRBAC", func() {
 			}
 			return true, nil, forbiddenFor("rolebindings")
 		})
-		cl := &k8sClient{clientset: cs}
+		cl := &k8sClient{kubeClient: cs}
 
 		_, err := ProvisionRBAC(context.Background(), cl, "default")
 

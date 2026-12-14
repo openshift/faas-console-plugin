@@ -517,8 +517,8 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		})
 		withFunctionsClient(&functions.ClientStub{})
 		withClusterStub(&cluster.ClientStub{
-			OnCheckNamespace: func(ctx context.Context, namespace string) error {
-				return cluster.ErrNamespaceNotFound
+			OnCheckProject: func(ctx context.Context, namespace string) error {
+				return cluster.ErrProjectNotFound
 			},
 		})
 
@@ -614,8 +614,8 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		})
 		withFunctionsClient(&functions.ClientStub{})
 		withClusterStub(&cluster.ClientStub{
-			OnCheckNamespace: func(ctx context.Context, namespace string) error {
-				return cluster.ErrNamespaceNotFound
+			OnCheckProject: func(ctx context.Context, namespace string) error {
+				return cluster.ErrProjectNotFound
 			},
 		})
 
@@ -645,7 +645,7 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		})
 		withFunctionsClient(&functions.ClientStub{})
 		withClusterStub(&cluster.ClientStub{
-			OnCheckNamespace: func(ctx context.Context, namespace string) error {
+			OnCheckProject: func(ctx context.Context, namespace string) error {
 				return nil
 			},
 		})
@@ -675,8 +675,8 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		})
 		withFunctionsClient(&functions.ClientStub{})
 		withClusterStub(&cluster.ClientStub{
-			OnCheckNamespace: func(ctx context.Context, namespace string) error {
-				return cluster.ErrNamespaceForbidden
+			OnCheckProject: func(ctx context.Context, namespace string) error {
+				return cluster.ErrProjectForbidden
 			},
 		})
 
@@ -704,7 +704,7 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		})
 		withFunctionsClient(&functions.ClientStub{})
 		withClusterStub(&cluster.ClientStub{
-			OnCheckNamespace: func(ctx context.Context, namespace string) error {
+			OnCheckProject: func(ctx context.Context, namespace string) error {
 				return errors.New("connection timeout")
 			},
 		})

@@ -53,6 +53,7 @@ var _ = Describe("POST /api/v1/func/create", func() {
 		var gotSecretName string
 		var gotPushOwner, gotPushRepo, gotPushBranch, gotPushMessage string
 		var gotPushFiles []scm.FileEntry
+		var gotCheckedProject string
 		w := doCreate(func() {
 			withSCMStub(&scm.ClientStub{
 				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
@@ -69,9 +70,15 @@ var _ = Describe("POST /api/v1/func/create", func() {
 					return nil
 				},
 			})
-			withClusterStub(&cluster.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					gotCheckedProject = project
+					return nil
+				},
+			})
 		})
 		Expect(w.Code).To(Equal(http.StatusCreated))
+		Expect(gotCheckedProject).To(Equal("default"))
 		Expect(gotTopics).To(Equal([]string{"serverless-function"}))
 		Expect(gotSecretName).To(Equal("KUBECONFIG"))
 		Expect(gotPushOwner).To(Equal("alice"))
@@ -129,28 +136,28 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			DeferCleanup(func() { newClusterClient = orig })
 		}, http.StatusBadGateway),
 
-		Entry("namespace does not exist", func() {
+		Entry("project does not exist", func() {
 			withSCMStub(&scm.ClientStub{})
 			withClusterStub(&cluster.ClientStub{
-				OnCheckNamespace: func(ctx context.Context, namespace string) error {
-					return cluster.ErrNamespaceNotFound
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectNotFound
 				},
 			})
 		}, http.StatusNotFound),
 
-		Entry("namespace access denied", func() {
+		Entry("project access denied", func() {
 			withSCMStub(&scm.ClientStub{})
 			withClusterStub(&cluster.ClientStub{
-				OnCheckNamespace: func(ctx context.Context, namespace string) error {
-					return cluster.ErrNamespaceForbidden
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectForbidden
 				},
 			})
 		}, http.StatusForbidden),
 
-		Entry("namespace check fails with a generic error", func() {
+		Entry("project check fails with a generic error", func() {
 			withSCMStub(&scm.ClientStub{})
 			withClusterStub(&cluster.ClientStub{
-				OnCheckNamespace: func(ctx context.Context, namespace string) error {
+				OnCheckProject: func(ctx context.Context, project string) error {
 					return errors.New("api server unavailable")
 				},
 			})
@@ -238,7 +245,7 @@ var _ = Describe("POST /api/v1/func/create", func() {
 		}, http.StatusBadGateway),
 	)
 
-	It("does not provision RBAC or create the repo when the namespace check fails", func() {
+	It("does not provision RBAC or create the repo when the project check fails", func() {
 		calls := map[string]int{}
 		recordCall := func(key string) { calls[key]++ }
 
@@ -254,8 +261,8 @@ var _ = Describe("POST /api/v1/func/create", func() {
 				},
 			})
 			withClusterStub(&cluster.ClientStub{
-				OnCheckNamespace: func(ctx context.Context, namespace string) error {
-					return cluster.ErrNamespaceNotFound
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectNotFound
 				},
 				OnCreateServiceAccount: func(ctx context.Context, namespace string) (bool, error) {
 					recordCall("createServiceAccount")

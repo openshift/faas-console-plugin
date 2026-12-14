@@ -11,13 +11,13 @@ import (
 	"github.com/openshift/faas-console-plugin/backend/cluster"
 )
 
-// HandleListSecrets returns the Secrets in a namespace as names and key names,
+// HandleListSecrets returns the Secrets in a project as names and key names,
 // for picking environment variable sources. Secret values are never returned.
 func (h *Handlers) HandleListSecrets(w http.ResponseWriter, r *http.Request) {
 	h.handleListKeyedResources(w, r, "secrets", cluster.Client.ListSecrets)
 }
 
-// HandleListConfigMaps returns the ConfigMaps in a namespace as names and key
+// HandleListConfigMaps returns the ConfigMaps in a project as names and key
 // names, for picking environment variable sources.
 func (h *Handlers) HandleListConfigMaps(w http.ResponseWriter, r *http.Request) {
 	h.handleListKeyedResources(w, r, "config maps", cluster.Client.ListConfigMaps)
@@ -30,9 +30,9 @@ func (h *Handlers) handleListKeyedResources(
 	list func(cluster.Client, context.Context, string) ([]cluster.KeyedResource, error),
 ) {
 	ocpToken := ocpTokenFrom(r.Context())
-	namespace := r.PathValue("namespace")
-	if errs := k8svalidation.IsDNS1123Label(namespace); len(errs) > 0 {
-		writeError(w, http.StatusBadRequest, "invalid namespace: "+errs[0])
+	project := r.PathValue("project")
+	if errs := k8svalidation.IsDNS1123Label(project); len(errs) > 0 {
+		writeError(w, http.StatusBadRequest, "invalid project: "+errs[0])
 		return
 	}
 
@@ -43,13 +43,13 @@ func (h *Handlers) handleListKeyedResources(
 		return
 	}
 
-	items, err := list(cl, r.Context(), namespace)
-	if errors.Is(err, cluster.ErrNamespaceForbidden) {
-		writeError(w, http.StatusForbidden, "not allowed to list "+kind+" in namespace "+namespace)
+	items, err := list(cl, r.Context(), project)
+	if errors.Is(err, cluster.ErrResourceForbidden) {
+		writeError(w, http.StatusForbidden, "not allowed to list "+kind+" in project "+project)
 		return
 	}
 	if err != nil {
-		slog.Error("failed to list "+kind, "namespace", namespace, "err", err)
+		slog.Error("failed to list "+kind, "project", project, "err", err)
 		writeError(w, http.StatusBadGateway, "failed to list "+kind)
 		return
 	}

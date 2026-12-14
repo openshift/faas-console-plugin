@@ -13,10 +13,10 @@ import (
 	"github.com/openshift/faas-console-plugin/backend/cluster"
 )
 
-func envSourceRequest(namespace, resource string) *http.Request {
+func envSourceRequest(project, resource string) *http.Request {
 	req := httptest.NewRequestWithContext(testOCPTokenContext(), http.MethodGet,
-		"/api/v1/namespaces/"+namespace+"/"+resource, nil)
-	req.SetPathValue("namespace", namespace)
+		"/api/v1/projects/"+project+"/"+resource, nil)
+	req.SetPathValue("project", project)
 	return req
 }
 
@@ -45,11 +45,11 @@ var _ = Describe("Environment variable source endpoints", func() {
 	}
 
 	for _, ep := range endpoints {
-		Describe("GET /api/v1/namespaces/{namespace}/"+ep.resource, func() {
-			It("returns the names and key names in the requested namespace", func() {
-				var gotNamespace string
-				withClusterStub(ep.stub(func(ctx context.Context, namespace string) ([]cluster.KeyedResource, error) {
-					gotNamespace = namespace
+		Describe("GET /api/v1/projects/{project}/"+ep.resource, func() {
+			It("returns the names and key names in the requested project", func() {
+				var gotProject string
+				withClusterStub(ep.stub(func(ctx context.Context, project string) ([]cluster.KeyedResource, error) {
+					gotProject = project
 					return []cluster.KeyedResource{{Name: "db", Keys: []string{"password"}}}, nil
 				}))
 
@@ -57,7 +57,7 @@ var _ = Describe("Environment variable source endpoints", func() {
 				ep.handle(&Handlers{}, w, envSourceRequest("team-a", ep.resource))
 
 				Expect(w.Code).To(Equal(http.StatusOK))
-				Expect(gotNamespace).To(Equal("team-a"))
+				Expect(gotProject).To(Equal("team-a"))
 				var items []cluster.KeyedResource
 				Expect(json.NewDecoder(w.Body).Decode(&items)).To(Succeed())
 				Expect(items).To(Equal([]cluster.KeyedResource{{Name: "db", Keys: []string{"password"}}}))
@@ -76,10 +76,10 @@ var _ = Describe("Environment variable source endpoints", func() {
 				ep.handle(&Handlers{}, w, envSourceRequest("team-a", ep.resource))
 
 				Expect(w.Code).To(Equal(http.StatusOK))
-				Expect(gotToken).To(Equal("ocp-token"))
+				Expect(gotToken).To(Equal(testOCPToken))
 			})
 
-			It("rejects a namespace that is not a valid name", func() {
+			It("rejects a project that is not a valid name", func() {
 				w := httptest.NewRecorder()
 				ep.handle(&Handlers{}, w, envSourceRequest("Not_Valid", ep.resource))
 
@@ -88,7 +88,7 @@ var _ = Describe("Environment variable source endpoints", func() {
 
 			It("returns 403 when the caller may not list them", func() {
 				withClusterStub(ep.stub(func(context.Context, string) ([]cluster.KeyedResource, error) {
-					return nil, cluster.ErrNamespaceForbidden
+					return nil, cluster.ErrResourceForbidden
 				}))
 
 				w := httptest.NewRecorder()
