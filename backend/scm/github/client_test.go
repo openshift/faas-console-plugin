@@ -578,6 +578,71 @@ var _ = Describe("GitHub SCM client", func() {
 		})
 	})
 
+	Describe("DispatchWorkflow", func() {
+		It("posts a workflow dispatch event on the ref and returns the run it started", func() {
+			var gotPath, gotRef string
+			var gotReturnRunDetails bool
+			cl := newClient(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				var body struct {
+					Ref              string `json:"ref"`
+					ReturnRunDetails bool   `json:"return_run_details"`
+				}
+				json.NewDecoder(r.Body).Decode(&body)
+				gotRef, gotReturnRunDetails = body.Ref, body.ReturnRunDetails
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]any{
+					"workflow_run_id": 42,
+					"run_url":         "https://api.github.com/repos/alice/my-func/actions/runs/42",
+					"html_url":        "https://github.com/alice/my-func/actions/runs/42",
+				})
+			})
+
+			run, err := cl.DispatchWorkflow(context.Background(), "alice", "my-func", "func-deploy.yaml", "main")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gotPath).To(ContainSubstring("/repos/alice/my-func/actions/workflows/func-deploy.yaml/dispatches"))
+			Expect(gotRef).To(Equal("main"))
+			Expect(gotReturnRunDetails).To(BeTrue())
+			Expect(run).To(Equal(scm.DispatchedRun{ID: 42, HTMLURL: "https://github.com/alice/my-func/actions/runs/42"}))
+		})
+
+		It("returns a zero run when GitHub answers without run details", func() {
+			cl := newClient(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})
+
+			run, err := cl.DispatchWorkflow(context.Background(), "alice", "my-func", "func-deploy.yaml", "main")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(run).To(Equal(scm.DispatchedRun{}))
+		})
+
+		It("returns an unauthorized error when the token is forbidden", func() {
+			cl := newClient(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{"message": "forbidden"})
+			})
+
+			_, err := cl.DispatchWorkflow(context.Background(), "alice", "my-func", "func-deploy.yaml", "main")
+
+			Expect(err).To(HaveOccurred())
+			Expect(isUnauthorized(err)).To(BeTrue())
+		})
+
+		It("returns a non-unauthorized error when the GitHub API fails", func() {
+			cl := newClient(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+				json.NewEncoder(w).Encode(map[string]string{"message": "server error"})
+			})
+
+			_, err := cl.DispatchWorkflow(context.Background(), "alice", "my-func", "func-deploy.yaml", "main")
+
+			Expect(err).To(HaveOccurred())
+			Expect(isUnauthorized(err)).To(BeFalse())
+		})
+	})
+
 	Describe("StoreSecret", func() {
 		It("returns an error when storing the secret fails after the public key is fetched", func() {
 			cl := newClient(func(w http.ResponseWriter, r *http.Request) {

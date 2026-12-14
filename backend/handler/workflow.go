@@ -27,6 +27,9 @@ const (
 )
 
 type WorkflowRunDTO struct {
+	// ID is the GitHub run ID, absent when there is no run. IDs increase with
+	// every run, so clients can tell whether a reported run is newer.
+	ID     int64     `json:"id,omitempty"`
 	Status string    `json:"status"`
 	URL    string    `json:"url,omitempty"`
 	Error  *ErrorDTO `json:"error,omitempty"`
@@ -216,6 +219,7 @@ func (e *eventWriter) writeWorkflowRunStatus(runs map[string]scm.WorkflowRun) er
 	var runsDTO = make(map[string]WorkflowRunDTO, len(runs))
 	for k, v := range runs {
 		runsDTO[k] = WorkflowRunDTO{
+			ID:     v.ID,
 			Status: v.Status.String(),
 			URL:    v.HTMLURL,
 			Error:  errorToErrorDTO(v.Error),

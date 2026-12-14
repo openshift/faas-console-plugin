@@ -5,6 +5,8 @@ import { FunctionSource, WorkflowRun } from '../../common/types';
 export interface Function {
   readonly owner?: string;
   readonly repoName?: string;
+  /** Branch the function's workflow deploys from (the repository's default branch). */
+  readonly branch?: string;
   readonly source: FunctionSource;
   readonly status: FunctionStatus;
   readonly routeURL?: string;
@@ -18,7 +20,15 @@ export interface Function {
 
 export interface FunctionStatus {
   cluster: ClusterStatus;
-  workflow: WorkflowRun;
+  workflow: WorkflowRun | UnknownWorkflowRun;
+}
+
+/** The workflow run of a repo-backed function has not been reported yet: the
+ * workflow stream has not delivered its first snapshot, or the backend has not
+ * discovered a newly created repository. Unlike 'None', it does not mean the
+ * repository has no runs. */
+export interface UnknownWorkflowRun {
+  status: 'Unknown';
 }
 
 export interface ClusterStatus {

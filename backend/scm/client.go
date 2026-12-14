@@ -54,6 +54,7 @@ type Client interface {
 	StoreVariable(ctx context.Context, owner, repo, name, value string) error
 	DeleteRepo(ctx context.Context, owner, repo string) error
 	WatchWorkflowRuns(ctx context.Context, workflowFilename string) (WorkflowWatch, error)
+	DispatchWorkflow(ctx context.Context, owner, repo, workflowFileName, ref string) (DispatchedRun, error)
 }
 
 type Repo struct {
@@ -134,9 +135,19 @@ func (b WorkflowRunStatus) String() string {
 // repo branch. A nil *WorkflowRun means the workflow has no runs on that branch
 // (including when the workflow file does not exist in the repo).
 type WorkflowRun struct {
+	// ID is the GitHub run ID; 0 when there is no run. Run IDs increase with
+	// every new run, so they order runs of the same workflow.
+	ID      int64
 	Status  WorkflowRunStatus
 	HTMLURL string
 	Error   error
+}
+
+// DispatchedRun identifies the workflow run a workflow_dispatch event started.
+// Both fields are zero when the SCM does not report run details.
+type DispatchedRun struct {
+	ID      int64
+	HTMLURL string
 }
 
 type ClientStub struct {
@@ -151,6 +162,7 @@ type ClientStub struct {
 	OnStoreVariable     func(ctx context.Context, owner, repo, name, value string) error
 	OnDeleteRepo        func(ctx context.Context, owner, repo string) error
 	OnWatchWorkflowRuns func(ctx context.Context, workflowFilename string) (WorkflowWatch, error)
+	OnDispatchWorkflow  func(ctx context.Context, owner, repo, workflowFileName, ref string) (DispatchedRun, error)
 }
 
 func (s *ClientStub) GetUser(ctx context.Context) (*User, error) {
@@ -230,4 +242,11 @@ func (s *ClientStub) WatchWorkflowRuns(ctx context.Context, workflowFilename str
 	w := WorkflowWatchStub{C: make(chan WorkflowRunsEvent)}
 	w.Stop()
 	return &w, nil
+}
+
+func (s *ClientStub) DispatchWorkflow(ctx context.Context, owner, repo, workflowFileName, ref string) (DispatchedRun, error) {
+	if s.OnDispatchWorkflow != nil {
+		return s.OnDispatchWorkflow(ctx, owner, repo, workflowFileName, ref)
+	}
+	return DispatchedRun{}, nil
 }
