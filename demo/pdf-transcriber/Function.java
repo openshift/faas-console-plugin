@@ -1,8 +1,8 @@
 // PDF Transcriber Function Handler (Quarkus / JAX-RS)
 //
 // Serves a SPA on GET / where users upload a PDF.
-// POST /upload sends the PDF to Claude through an Anthropic-compatible API
-// (for example the EnMaaS gateway) and returns the transcript.
+// POST /upload sends the PDF to Claude through the Anthropic Messages API
+// (or an Anthropic-compatible gateway) and returns the transcript.
 //
 // See pdf-transcriber/README.md for setup instructions.
 

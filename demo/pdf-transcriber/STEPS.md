@@ -20,16 +20,19 @@ on every push. The demo shows that full loop.
    instead (`make dev`, console at `http://localhost:9000`).
 2. **A project (namespace)** to deploy the function into, with the `admin`
    role in it (`pdf-transcriber` in this walkthrough).
-3. **EnMaaS API key** in a Secret named `enmaas-api-key` in that namespace,
-   with the key `ANTHROPIC_API_KEY`. The function calls Claude through the
-   EnMaaS gateway; if you use Claude Code with EnMaaS, the key is in the
-   `env` block of `~/.claude/settings.json`. Create the Secret with the
-   console (Workloads > Secrets > Create > Key/value secret) or with `oc`,
-   after filling in `demo/pdf-transcriber/.env` (copy it from `.env.example`):
+3. **LLM API key** in a Secret named `anthropic-api-key` in that namespace,
+   with the key `ANTHROPIC_API_KEY`. You can use an API key from any LLM
+   provider; this demo uses Anthropic as the example, so the function calls
+   Claude through the Anthropic Messages API. Use an Anthropic API key, or the
+   key for an Anthropic-compatible gateway. For another provider, change the
+   API call in `Function.java` (see the [demo README](README.md#ai-access)).
+   Create the Secret with the console (Workloads > Secrets > Create > Key/value secret)
+   or with `oc`, after filling in `demo/pdf-transcriber/.env` (copy it from
+   `.env.example`):
 
    ```sh
    oc new-project pdf-transcriber
-   oc create secret generic enmaas-api-key \
+   oc create secret generic anthropic-api-key \
      --from-env-file=demo/pdf-transcriber/.env \
      -n pdf-transcriber
    ```
@@ -39,7 +42,7 @@ on every push. The demo shows that full loop.
    is recommended, with **Repository access** set to **All repositories**
    (the console creates a new repository for each function) and these
    **Repository permissions**, per the
-   [official documentation](https://openshift-knative.github.io/docs/docs/latest/serverless-2/console-plugin.html#prerequisites):
+   [official documentation](https://openshift-knative.github.io/docs/docs/latest/serverless-2/console-plugin.html#_prerequisites):
 
    | Permission     | Access         | Used for                                                                 |
    | -------------- | -------------- | ------------------------------------------------------------------------ |
@@ -107,20 +110,18 @@ dropdown below only lists Secrets from the namespace entered here.
 
 Click **Add environment variable** once. This shows three groups: plain
 environment variables, **Secrets**, and **ConfigMaps**, each with its own
-**Add key/value** button for more rows. Add these variables; both are
-required. Leave the **ConfigMaps** group empty.
+**Add key/value** button for more rows. Add these variables and leave the
+**ConfigMaps** group empty.
 
-- Plain values:
-  - `ANTHROPIC_BASE_URL` = the EnMaaS gateway URL (the `ANTHROPIC_BASE_URL`
-    value in `~/.claude/settings.json` if you use Claude Code with EnMaaS)
-- Secrets:
-  - Name `ANTHROPIC_API_KEY`, Secret `enmaas-api-key`, Key
+- Secrets (required):
+  - Name `ANTHROPIC_API_KEY`, Secret `anthropic-api-key`, Key
     `ANTHROPIC_API_KEY`
+- Plain values (optional):
+  - `ANTHROPIC_BASE_URL` = the URL of your Anthropic-compatible gateway. Leave
+    it out to call the public Anthropic API.
 
 The Secret reference injects the API key into the function at runtime; only
-the reference is stored in the repository. Without `ANTHROPIC_BASE_URL` the
-function calls the public Anthropic API, where the EnMaaS key is rejected.
-The model defaults to `claude-sonnet-5-5`; to use another Claude model, add a
+the reference is stored in the repository. The model defaults to `claude-sonnet-5-5`; to use another Claude model, add a
 plain value `ANTHROPIC_MODEL`.
 
 ![Step 3: Create function form with environment variables](screenshots/03-create-form.png)
@@ -212,7 +213,7 @@ open the failed run on GitHub.
 When the workflow run has finished, click the function's link in the **URL**
 column of the function list (named after the function's route, for example
 `pdf-transcriber-pdf-transcriber`). The **PDF Transcriber** page opens. Choose a PDF and
-click **Transcribe**. The PDF is sent to Claude through the EnMaaS gateway,
+click **Transcribe**. The PDF is sent to Claude,
 and the transcript appears in the **Transcript** panel below, with a **Copy**
 button. Larger documents can take a minute or more.
 
@@ -224,7 +225,7 @@ button. Larger documents can take a minute or more.
 In the function list, click the undeploy (trash) icon in the function's row.
 A confirmation dialog asks whether to delete the function in its namespace.
 Click **Undeploy** to confirm. This removes the function from the cluster.
-The GitHub repository and the `enmaas-api-key` Secret stay; delete them if
+The GitHub repository and the `anthropic-api-key` Secret stay; delete them if
 you no longer need them.
 
 ![Step 8: Undeploy](screenshots/09-undeploy.png)
@@ -235,7 +236,7 @@ you no longer need them.
 - The plugin creates a **public** GitHub repository. Never store credentials
   as plain env values in `func.yaml`; use the Secret reference for
   `ANTHROPIC_API_KEY`.
-- The `enmaas-api-key` Secret must exist in the namespace before the
+- The `anthropic-api-key` Secret must exist in the namespace before the
   deployment runs, otherwise the function's pod cannot start and the function
   never reaches **Running**.
 - The API key lives in `demo/pdf-transcriber/.env` (gitignored); never paste
@@ -274,8 +275,9 @@ you no longer need them.
 - **Uploads return `ANTHROPIC_API_KEY environment variable is not set`**: the
   `ANTHROPIC_API_KEY` Secret reference is missing from `func.yaml`. Add it in
   the editor (Step 5) and click **Save & Deploy**.
-- **Uploads return a 401 or 403 error**: the EnMaaS key is invalid or expired,
-  or `ANTHROPIC_BASE_URL` is missing, so the request went to the public
-  Anthropic API. Check both, then update the Secret and redeploy.
+- **Uploads return a 401 or 403 error**: the API key is invalid or expired,
+  or it does not match the endpoint (a gateway key needs `ANTHROPIC_BASE_URL`
+  set to that gateway; an Anthropic key needs it unset). Check both, then
+  update the Secret and redeploy.
 - **Uploads return a "model not found" error**: `ANTHROPIC_MODEL` names a
-  model that EnMaaS does not serve. Remove it to use the default.
+  model that your endpoint does not serve. Remove it to use the default.

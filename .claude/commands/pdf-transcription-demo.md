@@ -9,15 +9,15 @@ Walk the user through the full end-to-end flow: install prerequisites, log into 
 
 ## Variables
 
-The function calls Claude through the EnMaaS gateway (Anthropic-compatible API). It needs an EnMaaS API key; no GCP project or Google credentials are used.
+The function works with an API key from any LLM provider; this demo uses Anthropic as the example. It calls Claude through the Anthropic Messages API and needs an Anthropic API key or the key for an Anthropic-compatible gateway. If the user wants another provider, tell them this requires changing the API call in `Function.java` (see `demo/pdf-transcriber/README.md`) and ask how to proceed.
 
-Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in `ANTHROPIC_API_KEY` with their EnMaaS API key. If they use Claude Code with EnMaaS, the key is in the `env` block of `~/.claude/settings.json`. Then read `demo/pdf-transcriber/.env` and check that `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` both have values. If either is empty, ask the user to fill it in and re-read. Do not proceed without both.
+Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL` only if they use an Anthropic-compatible gateway instead of the public Anthropic API. Then read `demo/pdf-transcriber/.env` and check that `ANTHROPIC_API_KEY` has a value. If it is empty, ask the user to fill it in and re-read. Do not proceed without it.
 
 Never print, echo, or repeat the API key value, and never pass it on a command line. Refer to it only by name; the cluster Secret is created from the `.env` file in Phase 5.
 
 - NAMESPACE: `pdf-transcriber`
-- API_KEY_SECRET: `enmaas-api-key` (Secret with key `ANTHROPIC_API_KEY`)
-- BASE_URL: `ANTHROPIC_BASE_URL` from `demo/pdf-transcriber/.env`
+- API_KEY_SECRET: `anthropic-api-key` (Secret with key `ANTHROPIC_API_KEY`)
+- BASE_URL: `ANTHROPIC_BASE_URL` from `demo/pdf-transcriber/.env` (optional)
 - DEMO_DIR: `demo/pdf-transcriber`
 - PROJECT_DIR: `pdf-transcriber`
 
@@ -94,9 +94,8 @@ Do NOT rewrite `func.yaml` from scratch. The `func` CLI generates fields like `c
   - `MAVEN_S2I_ARTIFACT_DIRS` = `target/quarkus-app`
   - `S2I_SOURCE_DEPLOYMENTS_FILTER` = `lib quarkus-run.jar app quarkus`
 - Add these to `run.envs` if not already present:
-  - `ANTHROPIC_BASE_URL` = value loaded from `demo/pdf-transcriber/.env`
-  - `ANTHROPIC_API_KEY` = `{{ secret:enmaas-api-key:ANTHROPIC_API_KEY }}` (a Secret reference; never put the key value in `func.yaml`)
-- Remove these from `run.envs` and `run.volumes` if present from an older Vertex AI setup: `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GCP_CREDENTIALS`, `GOOGLE_APPLICATION_CREDENTIALS`, and the `gcp-adc` volume.
+  - `ANTHROPIC_API_KEY` = `{{ secret:anthropic-api-key:ANTHROPIC_API_KEY }}` (a Secret reference; never put the key value in `func.yaml`)
+  - `ANTHROPIC_BASE_URL` = value loaded from `demo/pdf-transcriber/.env`, only if it is set there
 
 Show the user the planned changes and confirm before editing.
 
@@ -214,17 +213,17 @@ Poll until the Pipelines CSV shows `Succeeded` (every 10s, up to 5 minutes).
 oc new-project pdf-transcriber 2>/dev/null || oc project pdf-transcriber
 ```
 
-### 5.2 Create EnMaaS API key secret
+### 5.2 Create API key secret
 
-Create the Secret from the `.env` file so the key never appears on a command line. This stores both `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` as keys; the function reads the API key from it.
+Create the Secret from the `.env` file so the key never appears on a command line. This stores every key from `.env` (including `ANTHROPIC_BASE_URL` if set); the function reads only `ANTHROPIC_API_KEY` from it.
 
 ```sh
-oc create secret generic enmaas-api-key \
+oc create secret generic anthropic-api-key \
   --from-env-file=demo/pdf-transcriber/.env \
-  -n pdf-transcriber 2>/dev/null || echo "Secret enmaas-api-key already exists."
+  -n pdf-transcriber 2>/dev/null || echo "Secret anthropic-api-key already exists."
 ```
 
-If it already exists and the user changed the key in `.env`, ask before replacing it with `oc delete secret enmaas-api-key -n pdf-transcriber` followed by the command above.
+If it already exists and the user changed the key in `.env`, ask before replacing it with `oc delete secret anthropic-api-key -n pdf-transcriber` followed by the command above.
 
 ### 5.3 Wait for pipeline ServiceAccount
 
@@ -263,8 +262,8 @@ Common failures:
   func deploy --remote --namespace pdf-transcriber
   ```
 - **Build errors**: check task run logs for compilation or image build failures.
-- **Upload returns `ANTHROPIC_API_KEY environment variable is not set`**: the Secret reference in `func.yaml` is missing or the `enmaas-api-key` Secret does not exist in the namespace.
-- **Upload returns 401/403 from the gateway**: the EnMaaS key is invalid or expired. Update `.env`, recreate the Secret (5.2), and redeploy.
+- **Upload returns `ANTHROPIC_API_KEY environment variable is not set`**: the Secret reference in `func.yaml` is missing or the `anthropic-api-key` Secret does not exist in the namespace.
+- **Upload returns 401/403**: the API key is invalid or expired, or it does not match the endpoint (a gateway key needs `ANTHROPIC_BASE_URL`; an Anthropic key needs it unset). Update `.env`, recreate the Secret (5.2), and redeploy.
 - **Operator issues**: check `oc get csv -A` for unhealthy operators.
 
 ### 6.3 Report

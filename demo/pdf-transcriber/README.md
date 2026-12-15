@@ -6,8 +6,8 @@ case for the TP: upload a PDF, get back AI-transcribed text.
 ## Files
 
 - `Function.java` - Quarkus JAX-RS handler. Serves the SPA on `GET /` and
-  accepts PDF uploads on `POST /upload`. Calls Claude through an
-  Anthropic-compatible API (the EnMaaS gateway) via the Anthropic Java SDK.
+  accepts PDF uploads on `POST /upload`. Calls Claude through the Anthropic
+  Messages API via the Anthropic Java SDK.
 - `index.html` - Standalone copy of the SPA embedded in `Function.java`.
   Useful for previewing the UI without running the backend.
 - `pom.xml` - Modified Maven config (quarkus-rest, Anthropic SDK, Java 17).
@@ -16,24 +16,26 @@ case for the TP: upload a PDF, get back AI-transcribed text.
 
 ## AI Access
 
-The function calls Claude through the EnMaaS gateway, which exposes the
-Anthropic Messages API. It needs an EnMaaS API key; no GCP project or
-Google credentials are involved.
+The function works with an API key from any LLM provider. This demo uses
+Anthropic as the example: it calls Claude through the Anthropic Messages API
+and needs an Anthropic API key, or the key for an Anthropic-compatible
+gateway.
+
+To use another provider, point `ANTHROPIC_BASE_URL` at an
+Anthropic-compatible endpoint, or replace the Anthropic SDK call in
+`Function.java` with your provider's SDK and adjust the variables below. The
+model must accept PDF input.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | yes | EnMaaS API key. Provide it from a Kubernetes Secret, never as a plain value. |
-| `ANTHROPIC_BASE_URL` | yes, for EnMaaS | EnMaaS gateway URL. Without it the SDK calls the public Anthropic API. |
+| `ANTHROPIC_API_KEY` | yes | API key. Provide it from a Kubernetes Secret, never as a plain value. |
+| `ANTHROPIC_BASE_URL` | no | Base URL of an Anthropic-compatible gateway. Without it the SDK calls the public Anthropic API. |
 | `ANTHROPIC_MODEL` | no | Model ID. Defaults to `claude-sonnet-5-5`. |
-
-If you use Claude Code with EnMaaS, the gateway URL and key are the
-`ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` values in the `env` block of
-`~/.claude/settings.json`.
 
 On the cluster, store the key in a Secret in the function's namespace:
 
 ```sh
-oc create secret generic enmaas-api-key \
+oc create secret generic anthropic-api-key \
   --from-env-file=demo/pdf-transcriber/.env \
   -n pdf-transcriber
 ```
@@ -48,10 +50,11 @@ public, so only the reference is committed:
 run:
   envs:
   - name: ANTHROPIC_API_KEY
-    value: '{{ secret:enmaas-api-key:ANTHROPIC_API_KEY }}'
-  - name: ANTHROPIC_BASE_URL
-    value: <EnMaaS gateway URL>
+    value: '{{ secret:anthropic-api-key:ANTHROPIC_API_KEY }}'
 ```
+
+If you use a gateway, also add `ANTHROPIC_BASE_URL` with its URL as a plain
+value.
 
 For local runs, copy `.env.example` to `.env` and fill in your values
 (the `.env` file is gitignored):
@@ -69,7 +72,7 @@ If the API key is missing, the UI still loads and uploads return
 ## AI Prompting
 
 The function uses the Anthropic Java SDK (`AnthropicOkHttpClient`) with the
-gateway base URL and API key. On upload, it:
+API key and, if set, the base URL. On upload, it:
 
 1. Reads the PDF bytes and base64-encodes them.
 2. Sends a single message to Claude with two content blocks:
@@ -82,8 +85,8 @@ The instruction sent to the model:
 > Transcribe this PDF document. Return the complete text content, preserving
 > the original structure and formatting as much as possible.
 
-The model must accept PDF document blocks. Claude models on EnMaaS do; the
-non-Claude models there (for example GLM) reject them.
+The model must accept PDF document blocks. Current Claude models do; if your
+gateway also serves non-Claude models, those may reject them.
 
 Configuration:
 
