@@ -138,6 +138,7 @@ function StatusCell({
     cluster
   );
   function workflowStatus(): React.ReactNode {
+    const label = workflowRunLabel(functionStatus.workflow.status, t);
     switch (functionStatus.workflow.status) {
       case 'Unknown':
       case 'None':
@@ -145,8 +146,8 @@ function StatusCell({
         return null;
       case 'InProgress':
         return (
-          <Tooltip content={t('Workflow run in progress')}>
-            <Icon role="img" aria-label={t('Workflow run in progress')}>
+          <Tooltip content={label}>
+            <Icon role="img" aria-label={label}>
               <RhUiSyncIcon className="co-spin" />
             </Icon>
           </Tooltip>
@@ -158,13 +159,13 @@ function StatusCell({
           </Icon>
         );
         return (
-          <Tooltip content={t('Latest workflow run failed')}>
+          <Tooltip content={label}>
             {functionStatus.workflow.url ? (
               <a
                 href={functionStatus.workflow.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={t('Latest workflow run failed')}
+                aria-label={label}
               >
                 {icon}
               </a>
@@ -201,6 +202,30 @@ function StatusCell({
         );
       }
     }
+  }
+}
+
+/**
+ * workflowRunLabel describes a workflow run state. The status cell and the
+ * Deploy button both use it, so a run reads the same wherever it shows up.
+ * Succeeded needs no description. Unknown and None have no status cell
+ * indicator; they are described where they block Deploy.
+ */
+function workflowRunLabel(
+  status: FunctionStatus['workflow']['status'],
+  t: (key: string) => string,
+): string | undefined {
+  switch (status) {
+    case 'Unknown':
+      return t('Checking the latest workflow run');
+    case 'None':
+      return t('Waiting for the first workflow run');
+    case 'InProgress':
+      return t('Workflow run in progress');
+    case 'Failed':
+      return t('Latest workflow run failed');
+    case 'Succeeded':
+      return undefined;
   }
 }
 
@@ -350,16 +375,11 @@ function useDeployToggle(
       return t('No source repository to deploy');
     }
     if (isDeploying) return t('Starting the deploy');
-    switch (fn.status.workflow.status) {
-      case 'Unknown':
-        return t('Checking the latest workflow run');
-      case 'None':
-        return t('Waiting for the first workflow run');
-      case 'InProgress':
-        return t('A workflow run is in progress');
-      case 'Succeeded':
-      case 'Failed':
-        return undefined;
-    }
+    // A finished run (Succeeded or Failed) allows a deploy. Any other run state
+    // blocks it and is described exactly as the status cell describes it.
+    const workflow = fn.status.workflow.status;
+    return workflow === 'Succeeded' || workflow === 'Failed'
+      ? undefined
+      : workflowRunLabel(workflow, t);
   }
 }

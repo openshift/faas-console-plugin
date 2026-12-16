@@ -798,7 +798,7 @@ describe('FunctionsListPage', () => {
         );
       });
 
-      it('disables Deploy and explains why while a workflow run is in progress', async () => {
+      it('disables Deploy with the status cell wording while a workflow run is in progress', async () => {
         listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
         receiveWorkflowRunEventsStub({
           snapshot: { [`twoGiants/${funcName}`]: { status: 'InProgress' } },
@@ -814,7 +814,8 @@ describe('FunctionsListPage', () => {
         const deploy = screen.getByRole('button', { name: 'Deploy' });
         expect(deploy).toHaveAttribute('aria-disabled', 'true');
         await userEvent.setup().hover(deploy);
-        expect(await screen.findByText('A workflow run is in progress')).toBeInTheDocument();
+        // Same text as the status cell's spinner label.
+        expect(await screen.findByText('Workflow run in progress')).toBeInTheDocument();
       });
 
       it('shows Undeploy for a running function and launches the undeploy modal', async () => {
