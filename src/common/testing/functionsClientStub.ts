@@ -102,6 +102,44 @@ export function putFilesStub({
   );
 }
 
+/**
+ * deployFunctionStub answers the deploy endpoint with 202 and the run it
+ * started (pass run: {} for a server that reports no run details). Returns the
+ * request bodies it received, so tests can assert the dispatched branch and
+ * how many deploys were triggered.
+ */
+export function deployFunctionStub({
+  owner = 'twoGiants',
+  repoName = 'my-func',
+  run = { runId: 101, url: `https://github.com/${owner}/${repoName}/actions/runs/101` },
+  errorResponse,
+  wait,
+}: {
+  owner?: string;
+  repoName?: string;
+  run?: { runId?: number; url?: string };
+  errorResponse?: { message: string; status: number };
+  wait?: Promise<void>;
+} = {}): { branch: string }[] {
+  const requests: { branch: string }[] = [];
+  server.use(
+    http.post(`${BACKEND_API}/api/v1/func/${owner}/${repoName}/deploy`, async ({ request }) => {
+      requests.push((await request.json()) as { branch: string });
+
+      if (wait) await wait;
+
+      if (errorResponse?.message && errorResponse?.status)
+        return HttpResponse.json(
+          { message: errorResponse?.message },
+          { status: errorResponse.status },
+        );
+
+      return HttpResponse.json(run, { status: 202 });
+    }),
+  );
+  return requests;
+}
+
 export type WorkflowRunStreamEvent =
   | { type: 'workflow-run-status'; runs: WorkflowRunRecord }
   | { type: 'app-error'; message: string; code?: number };

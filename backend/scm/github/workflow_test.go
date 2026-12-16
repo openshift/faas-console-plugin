@@ -124,6 +124,7 @@ var _ = Describe("WatchWorkflowRuns", func() {
 
 			first := receiveWTO(w.ResultChan())
 			Expect(first["alice/fn"].Status).To(Equal(scm.InProgress))
+			Expect(first["alice/fn"].ID).To(Equal(int64(42)))
 
 			go func() {
 				tickPoll() // this should result in 429 if proper caching is not in place
@@ -132,6 +133,7 @@ var _ = Describe("WatchWorkflowRuns", func() {
 
 			second := receiveWTO(w.ResultChan())
 			Expect(second["alice/fn"].Status).To(Equal(scm.Succeeded))
+			Expect(second["alice/fn"].ID).To(Equal(int64(43)))
 		},
 		Entry("0 bytes of padding", 0),
 		Entry("14_000 bytes of padding", 14_000),

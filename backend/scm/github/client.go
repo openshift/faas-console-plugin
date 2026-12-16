@@ -388,3 +388,16 @@ func (c *ghClient) DeleteRepo(ctx context.Context, owner, repo string) error {
 	}
 	return nil
 }
+
+// DispatchWorkflow triggers the workflow_dispatch event of workflowFileName on
+// ref and returns the run it started. GitHub reports the run only when asked
+// with return_run_details; servers that do not support it answer without
+// details, which yields a zero DispatchedRun.
+func (c *ghClient) DispatchWorkflow(ctx context.Context, owner, repo, workflowFileName, ref string) (scm.DispatchedRun, error) {
+	details, _, err := c.client.Actions.CreateWorkflowDispatchEventByFileName(ctx, owner, repo, workflowFileName,
+		ghlib.CreateWorkflowDispatchEventRequest{Ref: ref, ReturnRunDetails: ghlib.Ptr(true)})
+	if err != nil {
+		return scm.DispatchedRun{}, fmt.Errorf("dispatch workflow: %w", mapErr(err))
+	}
+	return scm.DispatchedRun{ID: details.GetWorkflowRunID(), HTMLURL: details.GetHTMLURL()}, nil
+}

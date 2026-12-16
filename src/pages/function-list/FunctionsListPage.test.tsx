@@ -8,6 +8,7 @@ import {
   connectGithubUserStub,
 } from '../../common/testing/authClientStub';
 import {
+  deployFunctionStub,
   listFunctionsStub,
   receiveWorkflowRunEventsStub,
   WorkflowRunStreamEvent,
@@ -474,8 +475,13 @@ describe('FunctionsListPage', () => {
         expect(await screen.findByText('No source repository to edit')).toBeInTheDocument();
       });
 
-      it('disables delete button for functions without a cluster resource', async () => {
+      it('shows an enabled Deploy button for a function that is not deployed', async () => {
         listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
 
         render(
           <MemoryRouter>
@@ -484,10 +490,335 @@ describe('FunctionsListPage', () => {
         );
 
         expect(await screen.findByText(funcName)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+        expect(screen.queryByRole('button', { name: 'Undeploy' })).not.toBeInTheDocument();
       });
 
-      it('launches undeploy modal when delete button is clicked', async () => {
+      it('dispatches the deploy on the default branch and shows the started run at once', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
+        const deploys = deployFunctionStub({ repoName: funcName });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Deploy' }));
+
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+        expect(deploys).toEqual([{ branch: 'main' }]);
+        expect(screen.queryByText(/Failed to deploy/)).not.toBeInTheDocument();
+      });
+
+      it('shows an error when the deploy fails', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
+        deployFunctionStub({
+          repoName: funcName,
+          errorResponse: { message: 'failed to trigger deploy workflow', status: 502 },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Deploy' }));
+
+        expect(await screen.findByText('Failed to deploy {{name}}: {{error}}')).toBeInTheDocument();
+      });
+
+      it('ignores further clicks while a deploy request is in flight', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
+        let release!: () => void;
+        const deploys = deployFunctionStub({
+          repoName: funcName,
+          wait: new Promise<void>((resolve) => (release = resolve)),
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Deploy' }));
+        await user.click(screen.getByRole('button', { name: 'Deploy' }));
+
+        expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+        await user.hover(screen.getByRole('button', { name: 'Deploy' }));
+        expect(await screen.findByText('Starting the deploy')).toBeInTheDocument();
+
+        act(() => release());
+        await waitFor(() => expect(deploys).toHaveLength(1));
+        expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      });
+
+      it('disables Deploy until the workflow status of the repository is known', async () => {
+        using stream = new AsyncQueue<WorkflowRunStreamEvent>();
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({ stream });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        const deploy = screen.getByRole('button', { name: 'Deploy' });
+        expect(deploy).toHaveAttribute('aria-disabled', 'true');
+        await userEvent.setup().hover(deploy);
+        expect(await screen.findByText('Checking the latest workflow run')).toBeInTheDocument();
+
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' } },
+        });
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+            'aria-disabled',
+            'true',
+          ),
+        );
+      });
+
+      it('keeps the started run in progress until the watch reports a run at least as new', async () => {
+        using stream = new AsyncQueue<WorkflowRunStreamEvent>();
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({ stream });
+        deployFunctionStub({ repoName: funcName, run: { runId: 2, url: 'https://run/2' } });
+        const finished = { id: 1, status: 'Succeeded' as const, url: 'https://run/1' };
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: finished },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+            'aria-disabled',
+            'true',
+          ),
+        );
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Deploy' }));
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        // A poll that still reports the previous run does not hide the started one.
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: finished },
+        });
+        await act(async () => {});
+        expect(screen.getByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        // Once the watch reports the started run, it is the source of truth again.
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: { id: 2, status: 'Succeeded', url: 'https://run/2' } },
+        });
+        await waitFor(() =>
+          expect(screen.queryByLabelText('Workflow run in progress')).not.toBeInTheDocument(),
+        );
+        expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      });
+
+      it('confirms the started run from a watch that sends no run IDs', async () => {
+        using stream = new AsyncQueue<WorkflowRunStreamEvent>();
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({ stream });
+        deployFunctionStub({ repoName: funcName, run: { runId: 2, url: 'https://run/2' } });
+        const previous = { status: 'Succeeded' as const, url: 'https://run/1' };
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: previous },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+            'aria-disabled',
+            'true',
+          ),
+        );
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Deploy' }));
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: previous },
+        });
+        await act(async () => {});
+        expect(screen.getByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        // The finished dispatched run must clear the spinner, IDs or not.
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: { status: 'Succeeded', url: 'https://run/2' } },
+        });
+        await waitFor(() =>
+          expect(screen.queryByLabelText('Workflow run in progress')).not.toBeInTheDocument(),
+        );
+      });
+
+      it('waits for any newer run when GitHub does not report the started run', async () => {
+        using stream = new AsyncQueue<WorkflowRunStreamEvent>();
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({ stream });
+        deployFunctionStub({ repoName: funcName, run: {} });
+        const finished = { id: 1, status: 'Succeeded' as const, url: 'https://run/1' };
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: finished },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+            'aria-disabled',
+            'true',
+          ),
+        );
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Deploy' }));
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: finished },
+        });
+        await act(async () => {});
+        expect(screen.getByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        stream.enqueue({
+          type: 'workflow-run-status',
+          runs: { [`twoGiants/${funcName}`]: { id: 2, status: 'Failed', url: 'https://run/2' } },
+        });
+        await waitFor(() =>
+          expect(screen.queryByLabelText('Workflow run in progress')).not.toBeInTheDocument(),
+        );
+      });
+
+      it('hands the status back to the watch on refresh', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
+        deployFunctionStub({ repoName: funcName });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        const user = userEvent.setup();
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Deploy' }));
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
+        await waitFor(() =>
+          expect(screen.queryByLabelText('Workflow run in progress')).not.toBeInTheDocument(),
+        );
+      });
+
+      it('disables Deploy and explains why while waiting for the first workflow run', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: { [`twoGiants/${funcName}`]: { status: 'None' } },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(funcName)).toBeInTheDocument();
+        await waitFor(async () => {
+          await userEvent.setup().hover(screen.getByRole('button', { name: 'Deploy' }));
+          expect(screen.getByText('Waiting for the first workflow run')).toBeInTheDocument();
+        });
+        expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      });
+
+      it('disables Deploy with the status cell wording while a workflow run is in progress', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: { [`twoGiants/${funcName}`]: { status: 'InProgress' } },
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByLabelText('Workflow run in progress')).toBeInTheDocument();
+        const deploy = screen.getByRole('button', { name: 'Deploy' });
+        expect(deploy).toHaveAttribute('aria-disabled', 'true');
+        await userEvent.setup().hover(deploy);
+        // Same text as the status cell's spinner label.
+        expect(await screen.findByText('Workflow run in progress')).toBeInTheDocument();
+      });
+
+      it('shows Undeploy for a running function and launches the undeploy modal', async () => {
         listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
         sdkTestDoubles.setWatchFixtures(sdkTestDoubles.funcFixture(funcName));
 
@@ -497,9 +828,93 @@ describe('FunctionsListPage', () => {
           </MemoryRouter>,
         );
 
-        expect(await screen.findByText(funcName)).toBeInTheDocument();
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Delete' }));
+        expect(await screen.findByText('Success: Running')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Deploy' })).not.toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Undeploy' }));
         expect(screen.getByRole('dialog')).toHaveTextContent('Undeploy');
+      });
+
+      it('shows Undeploy for a function scaled to zero', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        sdkTestDoubles.setWatchFixtures({
+          knSvcs: [sdkTestDoubles.ksvcFixture(funcName, 'True')],
+          deps: [sdkTestDoubles.deploymentFixture(funcName, 0, 0)],
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText('Success: ScaledToZero')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Undeploy' })).toBeInTheDocument();
+      });
+
+      it('offers Deploy again for a function in error that has a repository', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        receiveWorkflowRunEventsStub({
+          snapshot: {
+            [`twoGiants/${funcName}`]: { id: 1, status: 'Succeeded', url: 'https://run/1' },
+          },
+        });
+        sdkTestDoubles.setWatchFixtures({
+          knSvcs: [sdkTestDoubles.ksvcFixture(funcName, 'False')],
+          deps: [sdkTestDoubles.deploymentFixture(funcName, 0, 0)],
+        });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText('Error: Error')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Deploy' })).not.toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      });
+
+      it('disables Deploy and explains why while the function is deploying', async () => {
+        listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
+        sdkTestDoubles.setWatchFixtures({ knSvcs: [sdkTestDoubles.ksvcFixture(funcName, 'True')] });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText('Info: Deploying')).toBeInTheDocument();
+        const deploy = screen.getByRole('button', { name: 'Deploy' });
+        expect(deploy).toHaveAttribute('aria-disabled', 'true');
+        await userEvent.setup().hover(deploy);
+        expect(await screen.findByText('Function is not ready to deploy yet')).toBeInTheDocument();
+      });
+
+      it('disables Deploy and explains why for a function without a source repository', async () => {
+        listFunctionsStub({ responses: [clusterFunctionMetadata('cluster-func')] });
+        sdkTestDoubles.setWatchFixtures({
+          knSvcs: [sdkTestDoubles.ksvcFixture('cluster-func', 'False')],
+          deps: [sdkTestDoubles.deploymentFixture('cluster-func', 0, 0)],
+        });
+        const deploys = deployFunctionStub({ owner: '', repoName: '' });
+
+        render(
+          <MemoryRouter>
+            <FunctionsListPage />
+          </MemoryRouter>,
+        );
+
+        expect(await screen.findByText('Error: Error')).toBeInTheDocument();
+        const deploy = screen.getByRole('button', { name: 'Deploy' });
+        expect(deploy).toHaveAttribute('aria-disabled', 'true');
+        const user = userEvent.setup();
+        await user.click(deploy);
+        await user.hover(deploy);
+        expect(await screen.findByText('No source repository to deploy')).toBeInTheDocument();
+        expect(deploys).toHaveLength(0);
       });
     });
 
@@ -538,7 +953,7 @@ describe('FunctionsListPage', () => {
           </MemoryRouter>,
         );
 
-        expect(await screen.findByText('Info: ScaledToZero')).toBeInTheDocument();
+        expect(await screen.findByText('Success: ScaledToZero')).toBeInTheDocument();
         expect(screen.getByText('0')).toBeInTheDocument();
       });
 
@@ -857,7 +1272,7 @@ describe('FunctionsListPage', () => {
           </MemoryRouter>,
         );
 
-        expect(await screen.findByText('Info: ScaledToZero')).toBeInTheDocument();
+        expect(await screen.findByText('Success: ScaledToZero')).toBeInTheDocument();
         expect(screen.getByLabelText('Workflow run in progress')).toBeInTheDocument();
       });
 
@@ -884,7 +1299,7 @@ describe('FunctionsListPage', () => {
           </MemoryRouter>,
         );
 
-        expect(await screen.findByText('Info: ScaledToZero')).toBeInTheDocument();
+        expect(await screen.findByText('Success: ScaledToZero')).toBeInTheDocument();
         expect(screen.queryByText('Error: BuildFailed')).not.toBeInTheDocument();
         expect(
           await screen.findByRole('link', { name: 'Latest workflow run failed' }),
@@ -1362,7 +1777,7 @@ describe('FunctionsListPage', () => {
         expect(screen.getByLabelText('Workflow run in progress')).toBeInTheDocument();
       });
 
-      it('shows the delete button as enabled when ksvc exists', async () => {
+      it('shows the undeploy button as enabled when ksvc exists', async () => {
         listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
         sdkTestDoubles.setWatchFixtures(sdkTestDoubles.funcFixture(funcName));
 
@@ -1373,7 +1788,7 @@ describe('FunctionsListPage', () => {
         );
 
         expect(await screen.findByText(funcName)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Undeploy' })).toBeEnabled();
       });
     });
   });

@@ -57,6 +57,35 @@ export async function putFiles(
 }
 
 /**
+ * DispatchedRun identifies the workflow run a deploy started. Both fields are
+ * absent when GitHub did not report run details.
+ */
+export interface DispatchedRun {
+  runId?: number;
+  url?: string;
+}
+
+/**
+ * deployFunction deploys a function by triggering the workflow_dispatch event of
+ * its generated GitHub Actions workflow on the given branch, and returns the run
+ * it started. The backend uses the caller's stored GitHub credential.
+ */
+export async function deployFunction(
+  owner: string,
+  name: string,
+  branch: string,
+): Promise<DispatchedRun> {
+  return customFetchJSON<DispatchedRun>(
+    `${PROXY_BASE}/api/v1/func/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/deploy`,
+    'POST',
+    {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ branch }),
+    },
+  );
+}
+
+/**
  * receiveWorkflowRunEvents opens an SSE connection to the workflow run watch endpoint
  * and delivers workflow run updates via eventCbk. Errors (connection failures
  * and backend app-errors) are surfaced via errorCbk as a message string.

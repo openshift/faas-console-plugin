@@ -72,12 +72,21 @@ type commit struct {
 	} `json:"parents"`
 }
 
+type dispatchRecord struct {
+	Owner    string `json:"owner"`
+	Repo     string `json:"repo"`
+	Workflow string `json:"workflow"`
+	Ref      string `json:"ref"`
+}
+
 // Server is a fake GitHub API HTTP server with in-memory state.
 type Server struct {
 	mu    sync.Mutex
 	user  User
 	pat   string           // required PAT for API routes (empty = no auth check)
 	repos map[string]*repo // "owner/name" -> repo
+
+	dispatches []dispatchRecord // recorded workflow_dispatch calls
 
 	pubKey    [32]byte
 	privKey   [32]byte
@@ -155,6 +164,7 @@ func (s *Server) routes() {
 	// Actions secrets
 	s.mux.HandleFunc("GET /repos/{owner}/{repo}/actions/secrets/public-key", s.handleGetPublicKey)
 	s.mux.HandleFunc("PUT /repos/{owner}/{repo}/actions/secrets/{name}", s.handlePutSecret)
+	s.mux.HandleFunc("POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches", s.handleDispatchWorkflow)
 
 	// Actions runs (workflow run status).
 	s.mux.HandleFunc("GET /repos/{owner}/{repo}/actions/workflows/{workflow}/runs", s.handleListWorkflowRuns)
@@ -168,6 +178,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /_admin/seed", s.handleAdminSeed)
 	s.mux.HandleFunc("POST /_admin/reset", s.handleAdminReset)
 	s.mux.HandleFunc("POST /_admin/actions/runs", s.handleAdminSetRun)
+	s.mux.HandleFunc("GET /_admin/dispatches", s.handleAdminDispatches)
 }
 
 // --- GitHub API handlers ---
@@ -758,6 +769,50 @@ func (s *Server) handleListWorkflowRuns(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func (s *Server) handleDispatchWorkflow(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rp := s.getRepo(r)
+	if rp == nil {
+		writeError(w, http.StatusNotFound, "Not Found")
+		return
+	}
+
+	var body struct {
+		Ref              string `json:"ref"`
+		ReturnRunDetails bool   `json:"return_run_details"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	owner, name, workflow := r.PathValue("owner"), r.PathValue("repo"), r.PathValue("workflow")
+	s.dispatches = append(s.dispatches, dispatchRecord{Owner: owner, Repo: name, Workflow: workflow, Ref: body.Ref})
+
+	// Like GitHub, a dispatch starts a queued run of the workflow on the ref.
+	s.runIDSeq++
+	run := workflowRun{
+		ID:           s.runIDSeq,
+		HeadBranch:   body.Ref,
+		Status:       "queued",
+		HTMLURL:      fmt.Sprintf("https://github.com/%s/%s/actions/runs/%d", owner, name, s.runIDSeq),
+		WorkflowFile: workflow,
+	}
+	rp.Runs = append(rp.Runs, run)
+
+	if !body.ReturnRunDetails {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"workflow_run_id": run.ID,
+		"run_url":         fmt.Sprintf("https://api.github.com/repos/%s/%s/actions/runs/%d", owner, name, run.ID),
+		"html_url":        run.HTMLURL,
+	})
+}
+
 // --- Admin API handlers ---
 
 type seedRequest struct {
@@ -819,6 +874,7 @@ func (s *Server) handleAdminReset(w http.ResponseWriter, _ *http.Request) {
 	defer s.mu.Unlock()
 
 	s.repos = make(map[string]*repo)
+	s.dispatches = nil
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
 }
 
@@ -873,6 +929,17 @@ func (s *Server) handleAdminSetRun(w http.ResponseWriter, r *http.Request) {
 	rp.Runs = append(rp.Runs, run)
 
 	writeJSON(w, http.StatusOK, map[string]any{"status": "run set", "id": run.ID})
+}
+
+func (s *Server) handleAdminDispatches(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := s.dispatches
+	if out == nil {
+		out = []dispatchRecord{}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- Helpers ---

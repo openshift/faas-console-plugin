@@ -59,6 +59,8 @@ export type FunctionSource = 'repo' | 'cluster';
 export type WorkflowRunRecord = Record<string, WorkflowRun>;
 
 export interface WorkflowRun {
+  /** GitHub run ID, absent when there is no run. Increases with every run. */
+  id?: number;
   status: 'None' | 'InProgress' | 'Succeeded' | 'Failed';
   url?: string;
   error?: AppError;

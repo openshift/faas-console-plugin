@@ -10,6 +10,7 @@ import {
 } from '@openshift-console/dynamic-plugin-sdk';
 import {
   Alert,
+  AlertActionCloseButton,
   Button,
   Content,
   ContentVariants,
@@ -26,6 +27,8 @@ import { Link, useNavigate } from 'react-router';
 import { UserAvatar } from '../../common/components/UserAvatar';
 import { AuthContext, AuthProvider } from '../../common/context/AuthProvider';
 import {
+  deployFunction,
+  DispatchedRun,
   listFunctions as getFunctionMetadataList,
   receiveWorkflowRunEvents,
 } from '../../common/clients/functionsClient';
@@ -34,9 +37,10 @@ import {
   FUNCTION_NAME_LABEL,
   FunctionMetadata,
   REVISION_LABEL,
+  WorkflowRun,
   WorkflowRunRecord,
 } from '../../common/types';
-import { ClusterStatus, Function, functionKey } from './types';
+import { ClusterStatus, Function, functionKey, UnknownWorkflowRun } from './types';
 import { FunctionsEmptyState } from './components/EmptyState';
 import { FunctionTable } from './components/FunctionTable';
 import { SetupGuide } from './components/SetupGuide';
@@ -56,9 +60,12 @@ function FunctionsListPageContent() {
     loaded,
     refreshing,
     onEdit,
+    onDeploy,
     onRefresh,
     isAuthenticated,
     errors,
+    deployError,
+    onDeployErrorClose,
     showNamespace,
   } = useFunctionListPage();
 
@@ -76,6 +83,17 @@ function FunctionsListPageContent() {
               {err}
             </Alert>
           ))}
+        {deployError && (
+          <Alert
+            variant="danger"
+            title={deployError}
+            isInline
+            className="pf-v6-u-mb-md"
+            actionClose={
+              <AlertActionCloseButton onClose={onDeployErrorClose} aria-label={t('Close alert')} />
+            }
+          />
+        )}
         {!loaded && !refreshing && (
           <Spinner aria-label={t('Loading')} style={{ display: 'block', margin: '4rem auto' }} />
         )}
@@ -120,7 +138,12 @@ function FunctionsListPageContent() {
                 </ToolbarItem>
               </ToolbarContent>
             </Toolbar>
-            <FunctionTable functions={functions} onEdit={onEdit} showNamespace={showNamespace} />
+            <FunctionTable
+              functions={functions}
+              onEdit={onEdit}
+              onDeploy={onDeploy}
+              showNamespace={showNamespace}
+            />
           </>
         )}
       </PageSection>
@@ -133,21 +156,27 @@ function useFunctionListPage(): {
   loaded: boolean;
   refreshing: boolean;
   onEdit: (name: string) => void;
+  onDeploy: (fn: Function) => Promise<void>;
   onRefresh: () => void;
   isAuthenticated: boolean;
   errors: string[];
+  deployError: string | null;
+  onDeployErrorClose: () => void;
   showNamespace: boolean;
 } {
+  const { t } = useTranslation('plugin__console-functions-plugin');
   const { isAuthenticated, user } = useContext(AuthContext);
   const navigate = useNavigate();
   const [namespace] = useActiveNamespace();
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const { functions, loaded, refreshing, errors } = useFunctions(
-    namespace,
-    isAuthenticated ? user?.name : undefined,
-    refreshKey,
-  );
+  const {
+    functions: listedFunctions,
+    loaded,
+    refreshing,
+    errors,
+  } = useFunctions(namespace, isAuthenticated ? user?.name : undefined, refreshKey);
+  const { functions, recordDispatch } = useDispatchedRuns(listedFunctions, refreshKey);
 
   function onRefresh() {
     if (!isAuthenticated) return;
@@ -156,16 +185,112 @@ function useFunctionListPage(): {
 
   const onEdit = (name: string) => navigate(`/faas/edit/${name}`);
 
+  // A started deploy shows up as the row's workflow run status, so only a
+  // rejected dispatch needs a message: it starts no run the status could show.
+  // Kept apart from the list errors so a background list or watch error cannot
+  // replace it before the user sees it.
+  const [deployError, setDeployError] = useState<string | null>(null);
+
+  const onDeploy = async (fn: Function) => {
+    const name = fn.name || fn.repoName;
+    try {
+      const run = await deployFunction(fn.owner ?? '', fn.repoName ?? '', fn.branch ?? '');
+      recordDispatch(fn, run);
+      setDeployError(null);
+    } catch (err) {
+      setDeployError(t('Failed to deploy {{name}}: {{error}}', { name, error: errorMessage(err) }));
+    }
+  };
+
   return {
     functions,
     loaded,
     refreshing,
     onEdit,
+    onDeploy,
     onRefresh,
     isAuthenticated,
     errors: errors ?? [],
+    deployError,
+    onDeployErrorClose: () => setDeployError(null),
     showNamespace: isAllNamespacesKey(namespace),
   };
+}
+
+/** A workflow run started from this page, keyed by owner/repoName. */
+interface PendingRun {
+  /** The started run as GitHub reported it; absent when it reported no details. */
+  runId?: number;
+  url?: string;
+  /** The latest run the watch had reported when the deploy was dispatched. */
+  previous: WorkflowRun | UnknownWorkflowRun;
+}
+
+/**
+ * useDispatchedRuns layers workflow runs started from this page over the
+ * reported workflow run status. GitHub creates a dispatched run right away, but
+ * the workflow run watch reports it only on its next poll; until then the row
+ * would still show the previous run and look deployable again. A dispatched run
+ * is shown as in progress until the watch reports it or a later run (see
+ * isReported). Refresh drops pending runs, so the watch alone decides again.
+ */
+function useDispatchedRuns(
+  listed: Function[],
+  refreshKey: number,
+): {
+  functions: Function[];
+  recordDispatch: (fn: Function, run: DispatchedRun | null) => void;
+} {
+  const [pending, setPending] = useState<Record<string, PendingRun>>({});
+  const [prevRefreshKey, setPrevRefreshKey] = useState(refreshKey);
+  if (refreshKey !== prevRefreshKey) {
+    setPrevRefreshKey(refreshKey);
+    setPending({});
+  }
+
+  const recordDispatch = (fn: Function, run: DispatchedRun | null) => {
+    setPending((prev) => ({
+      ...prev,
+      [repoKey(fn)]: { runId: run?.runId, url: run?.url, previous: fn.status.workflow },
+    }));
+  };
+
+  const functions = listed.map((fn) => {
+    const run = fn.owner && fn.repoName ? pending[repoKey(fn)] : undefined;
+    if (!run || isReported(run, fn.status.workflow)) return fn;
+    return {
+      ...fn,
+      status: {
+        ...fn.status,
+        workflow: { status: 'InProgress' as const, id: run.runId, url: run.url },
+      },
+    };
+  });
+
+  return { functions, recordDispatch };
+}
+
+/**
+ * isReported tells whether the watch's latest run is the dispatched run or a
+ * later one. Run IDs grow with every run, so when both sides carry one the
+ * comparison is exact: a run at least as new as the dispatched one, or newer
+ * than the run known at dispatch when GitHub did not report the dispatched run.
+ * A watch that sends no run IDs (an older backend) falls back to run identity:
+ * any run other than the one known at dispatch, or one in progress, is new.
+ */
+function isReported(run: PendingRun, reported: WorkflowRun | UnknownWorkflowRun): boolean {
+  if (reported.status === 'Unknown') return false;
+  if (reported.id !== undefined) {
+    const previousId = run.previous.status === 'Unknown' ? undefined : run.previous.id;
+    const minRunId = run.runId ?? (previousId ?? 0) + 1;
+    return reported.id >= minRunId;
+  }
+  const previousURL = run.previous.status === 'Unknown' ? undefined : run.previous.url;
+  return reported.status === 'InProgress' || reported.url !== previousURL;
+}
+
+function repoKey(fn: Pick<Function, 'owner' | 'repoName'>): string {
+  return `${fn.owner}/${fn.repoName}`;
 }
 
 function useFunctions(
@@ -242,11 +367,17 @@ function useFunctions(
       result.set(functionKey(item), {
         owner: item.owner,
         repoName: item.repoName,
+        branch: item.defaultBranch,
         name: item.name,
         namespace: item.namespace,
         runtime: item.runtime,
         source: item.source,
-        status: { cluster: { status: 'NotDeployed' }, workflow: { status: 'None' } },
+        status: {
+          cluster: { status: 'NotDeployed' },
+          // 'Unknown' until the workflow stream reports this repository; 'None'
+          // would claim the repository has no runs and make it look deployable.
+          workflow: item.owner && item.repoName ? { status: 'Unknown' } : { status: 'None' },
+        },
         error: item.error,
       });
     });
