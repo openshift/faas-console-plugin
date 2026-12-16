@@ -73,6 +73,8 @@ func (h *Handlers) HandleFuncCreate(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "project does not exist")
 		case errors.Is(err, cluster.ErrProjectForbidden):
 			writeError(w, http.StatusForbidden, "project access denied")
+		case errors.Is(err, cluster.ErrProjectTerminating):
+			writeError(w, http.StatusConflict, "project is being deleted")
 		case errors.Is(err, errUpstream):
 			slog.Error("upstream service error", "err", err)
 			writeError(w, http.StatusBadGateway, "failed to reach upstream service")
@@ -87,6 +89,15 @@ func (h *Handlers) HandleFuncCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) createFunction(ctx context.Context, req createRequest, pat, ocpToken string) (retErr error) {
+	cl, err := newClusterClient(h.kubeHost, ocpToken, h.caCert)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("connect to cluster: %w", err))
+	}
+
+	if err := cl.CheckProject(ctx, req.Namespace); err != nil {
+		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("check project: %w", err))
+	}
+
 	files, err := generateScaffold(functions.ScaffoldConfig{
 		Name:             req.Name,
 		Runtime:          req.Runtime,
@@ -99,15 +110,6 @@ func (h *Handlers) createFunction(ctx context.Context, req createRequest, pat, o
 	})
 	if err != nil {
 		return fmt.Errorf("generate scaffold: %w", err)
-	}
-
-	cl, err := newClusterClient(h.kubeHost, ocpToken, h.caCert)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("connect to cluster: %w", err))
-	}
-
-	if err := cl.CheckProject(ctx, req.Namespace); err != nil {
-		return fmt.Errorf("%w: %w", errUpstream, fmt.Errorf("check project: %w", err))
 	}
 
 	provisioned, err := cluster.ProvisionRBAC(ctx, cl, req.Namespace)

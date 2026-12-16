@@ -19,8 +19,20 @@ import (
 )
 
 func projectObject(name string) *projectv1.Project {
+	return projectInPhase(name, corev1.NamespaceActive)
+}
+
+func namespaceInPhase(name string, phase corev1.NamespacePhase) *corev1.Namespace {
+	return &corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Status:     corev1.NamespaceStatus{Phase: phase},
+	}
+}
+
+func projectInPhase(name string, phase corev1.NamespacePhase) *projectv1.Project {
 	return &projectv1.Project{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Status:     projectv1.ProjectStatus{Phase: phase},
 	}
 }
 
@@ -32,6 +44,17 @@ var _ = Describe("Projects", func() {
 			names, err := cl.ListProjects(context.Background())
 			Expect(err).NotTo(HaveOccurred())
 			Expect(names).To(ConsistOf("team-a", "team-b"))
+		})
+
+		It("leaves out projects that are being deleted", func() {
+			cl := &k8sClient{projectClient: projectfake.NewClientset(
+				projectObject("team-a"),
+				projectInPhase("team-old", corev1.NamespaceTerminating),
+			)}
+
+			names, err := cl.ListProjects(context.Background())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(names).To(ConsistOf("team-a"))
 		})
 
 		It("returns an empty, non-nil list when the caller can see no projects", func() {
@@ -58,13 +81,22 @@ var _ = Describe("Projects", func() {
 	})
 
 	Describe("CheckProject", func() {
-		It("returns nil when the project exists", func() {
-			cs := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "demo"}})
+		It("returns nil when the project is active", func() {
+			cs := fake.NewSimpleClientset(namespaceInPhase("demo", corev1.NamespaceActive))
 			cl := &k8sClient{kubeClient: cs}
 
 			err := cl.CheckProject(context.Background(), "demo")
 
 			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("returns ErrProjectTerminating when the project is being deleted", func() {
+			cs := fake.NewSimpleClientset(namespaceInPhase("demo", corev1.NamespaceTerminating))
+			cl := &k8sClient{kubeClient: cs}
+
+			err := cl.CheckProject(context.Background(), "demo")
+
+			Expect(err).To(MatchError(ErrProjectTerminating))
 		})
 
 		It("returns ErrProjectNotFound when the project does not exist", func() {

@@ -691,6 +691,35 @@ var _ = Describe("GET /api/v1/func/list", func() {
 		Expect(items[0].Err).To(Equal("func.yaml: namespace access denied"))
 	})
 
+	It("does not mark a repo function as errored while its namespace is being deleted", func() {
+		withSCMStub(&scm.ClientStub{
+			OnListRepos: func(ctx context.Context) ([]scm.Repo, error) {
+				return []scm.Repo{
+					{Owner: "alice", Name: "my-func", URL: "https://github.com/alice/my-func", DefaultBranch: "main"},
+				}, nil
+			},
+			OnGetFileContent: func(ctx context.Context, owner, repo, ref, path string) (string, error) {
+				return "name: my-func\nnamespace: some-ns\nruntime: go\n", nil
+			},
+		})
+		withFunctionsClient(&functions.ClientStub{})
+		withClusterStub(&cluster.ClientStub{
+			OnCheckProject: func(ctx context.Context, namespace string) error {
+				return cluster.ErrProjectTerminating
+			},
+		})
+
+		w := httptest.NewRecorder()
+		h := &Handlers{}
+		h.HandleListFunctions(w, listRequest())
+
+		Expect(w.Code).To(Equal(http.StatusOK))
+		var items []listItem
+		Expect(json.NewDecoder(w.Body).Decode(&items)).To(Succeed())
+		Expect(items).To(HaveLen(1))
+		Expect(items[0].Err).To(BeEmpty())
+	})
+
 	It("shows a repo function with an error when namespace existence check fails with a transient error", func() {
 		withSCMStub(&scm.ClientStub{
 			OnListRepos: func(ctx context.Context) ([]scm.Repo, error) {

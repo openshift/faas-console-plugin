@@ -16,6 +16,9 @@ import (
 var (
 	ErrProjectForbidden = errors.New("project access denied")
 	ErrProjectNotFound  = errors.New("project not found")
+	// ErrProjectTerminating reports that the project is being deleted, so
+	// nothing new can be deployed to it.
+	ErrProjectTerminating = errors.New("project is being deleted")
 	// ErrResourceForbidden reports that the caller may not access a resource
 	// inside a project, such as listing its Secrets, even if the project
 	// itself is accessible.

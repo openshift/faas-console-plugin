@@ -208,6 +208,9 @@ func (h *Handlers) listRepoFunctions(ctx context.Context, pat, ocpToken, namespa
 				// will be stale because the original ServiceAccount no longer exists.
 				// Recovery requires re-creating the function. See SRVOCF-1137.
 				items[i].Err = "func.yaml: namespace does not exist"
+			case errors.Is(nsErr, cluster.ErrProjectTerminating):
+				// The namespace still exists until deletion finishes; once it is
+				// gone the function is reported as "namespace does not exist".
 			case nsErr != nil:
 				slog.Warn("failed to check namespace existence", "namespace", funcNamespace, "err", nsErr)
 				items[i].Err = "func.yaml: namespace check failed"

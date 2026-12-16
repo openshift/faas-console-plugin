@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -27,9 +28,10 @@ var (
 	systemProjectPrefixes = []string{"openshift-", "kube-"}
 )
 
-// ListProjects returns the names of the projects the caller can see. OpenShift
-// scopes the project list to the caller, so this is the set of projects the
-// user has access to, without needing cluster-wide list on namespaces.
+// ListProjects returns the names of the active projects the caller can see.
+// OpenShift scopes the project list to the caller, so this is the set of
+// projects the user has access to, without needing cluster-wide list on
+// namespaces. Projects that are being deleted are left out.
 func (c *k8sClient) ListProjects(ctx context.Context) ([]string, error) {
 	list, err := c.projectClient.ProjectV1().Projects().List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -37,16 +39,19 @@ func (c *k8sClient) ListProjects(ctx context.Context) ([]string, error) {
 	}
 	names := make([]string, 0, len(list.Items))
 	for _, p := range list.Items {
+		if p.Status.Phase != corev1.NamespaceActive {
+			continue
+		}
 		names = append(names, p.Name)
 	}
 	return names, nil
 }
 
-// CheckProject reports whether project exists and the caller may access it.
-// It reads the project's namespace through the core API, which project
-// members can get through their role binding.
+// CheckProject reports whether project exists, is active, and the caller may
+// access it. It reads the project's namespace through the core API, which
+// project members can get through their role binding.
 func (c *k8sClient) CheckProject(ctx context.Context, project string) error {
-	_, err := c.kubeClient.CoreV1().Namespaces().Get(ctx, project, metav1.GetOptions{})
+	ns, err := c.kubeClient.CoreV1().Namespaces().Get(ctx, project, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
 		return ErrProjectNotFound
 	}
@@ -55,6 +60,9 @@ func (c *k8sClient) CheckProject(ctx context.Context, project string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("get project %s: %w", project, err)
+	}
+	if ns.Status.Phase == corev1.NamespaceTerminating {
+		return ErrProjectTerminating
 	}
 	return nil
 }

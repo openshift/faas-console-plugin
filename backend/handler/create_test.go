@@ -121,6 +121,7 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			Expect(w.Code).To(Equal(expectedCode))
 		},
 		Entry("scaffold generation fails", func() {
+			withClusterStub(&cluster.ClientStub{})
 			orig := generateScaffold
 			generateScaffold = func(cfg functions.ScaffoldConfig) ([]scm.FileEntry, error) {
 				return nil, errors.New("disk full")
@@ -153,6 +154,15 @@ var _ = Describe("POST /api/v1/func/create", func() {
 				},
 			})
 		}, http.StatusForbidden),
+
+		Entry("project is being deleted", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectTerminating
+				},
+			})
+		}, http.StatusConflict),
 
 		Entry("project check fails with a generic error", func() {
 			withSCMStub(&scm.ClientStub{})
@@ -245,11 +255,17 @@ var _ = Describe("POST /api/v1/func/create", func() {
 		}, http.StatusBadGateway),
 	)
 
-	It("does not provision RBAC or create the repo when the project check fails", func() {
+	It("does not scaffold, provision RBAC or create the repo when the project check fails", func() {
 		calls := map[string]int{}
 		recordCall := func(key string) { calls[key]++ }
 
 		w := doCreate(func() {
+			orig := generateScaffold
+			generateScaffold = func(cfg functions.ScaffoldConfig) ([]scm.FileEntry, error) {
+				recordCall("generateScaffold")
+				return orig(cfg)
+			}
+			DeferCleanup(func() { generateScaffold = orig })
 			withSCMStub(&scm.ClientStub{
 				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
 					recordCall("initRepo")

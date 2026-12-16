@@ -10,7 +10,6 @@ import (
 )
 
 // ListSecrets returns the Secrets in project with their key names only.
-// Listing in a project that does not exist returns an empty list.
 func (c *k8sClient) ListSecrets(ctx context.Context, project string) ([]KeyedResource, error) {
 	list, err := c.kubeClient.CoreV1().Secrets(project).List(ctx, metav1.ListOptions{})
 	if k8serrors.IsForbidden(err) {
@@ -27,9 +26,9 @@ func (c *k8sClient) ListSecrets(ctx context.Context, project string) ([]KeyedRes
 }
 
 // ListConfigMaps returns the ConfigMaps in project with their key names only.
-// Listing in a project that does not exist returns an empty list. Only data keys
-// are returned: the kubelet resolves a configMapKeyRef env var from data, never
-// from binaryData, so a binaryData key would fail the pod at start.
+// Only data keys are returned: the kubelet resolves a configMapKeyRef env var
+// from data, never from binaryData, so a binaryData key would fail the pod at
+// start.
 func (c *k8sClient) ListConfigMaps(ctx context.Context, project string) ([]KeyedResource, error) {
 	list, err := c.kubeClient.CoreV1().ConfigMaps(project).List(ctx, metav1.ListOptions{})
 	if k8serrors.IsForbidden(err) {
