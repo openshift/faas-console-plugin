@@ -145,11 +145,11 @@ func (h *Handlers) listRepoFunctions(ctx context.Context, pat, ocpToken, namespa
 			return v.(nsResult).err
 		}
 		_, err, _ := sfGroup.Do(ns, func() (any, error) {
-			e := clusterClient.CheckNamespace(ctx, ns)
+			e := clusterClient.CheckProject(ctx, ns)
 			nsCache.Store(ns, nsResult{err: e})
 			return nil, e
 		})
-		return err //nolint:wrapcheck // sentinel errors from CheckNamespace carry full context
+		return err //nolint:wrapcheck // sentinel errors from CheckProject carry full context
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
@@ -201,13 +201,16 @@ func (h *Handlers) listRepoFunctions(ctx context.Context, pat, ocpToken, namespa
 			}
 
 			switch nsErr := checkNamespaceCached(gctx, funcNamespace); {
-			case errors.Is(nsErr, cluster.ErrNamespaceForbidden):
+			case errors.Is(nsErr, cluster.ErrProjectForbidden):
 				items[i].Err = "func.yaml: namespace access denied"
-			case errors.Is(nsErr, cluster.ErrNamespaceNotFound):
+			case errors.Is(nsErr, cluster.ErrProjectNotFound):
 				// Note: even after recreating the namespace the stored KUBECONFIG
 				// will be stale because the original ServiceAccount no longer exists.
 				// Recovery requires re-creating the function. See SRVOCF-1137.
 				items[i].Err = "func.yaml: namespace does not exist"
+			case errors.Is(nsErr, cluster.ErrProjectTerminating):
+				// The namespace still exists until deletion finishes; once it is
+				// gone the function is reported as "namespace does not exist".
 			case nsErr != nil:
 				slog.Warn("failed to check namespace existence", "namespace", funcNamespace, "err", nsErr)
 				items[i].Err = "func.yaml: namespace check failed"

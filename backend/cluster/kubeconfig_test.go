@@ -36,7 +36,7 @@ func tokenReactor(token string) k8stesting.ReactionFunc {
 func fullFakeClient(token string) (*k8sClient, *fake.Clientset) {
 	cs := fake.NewSimpleClientset()
 	cs.PrependReactor("create", "serviceaccounts", tokenReactor(token))
-	return &k8sClient{clientset: cs}, cs
+	return &k8sClient{kubeClient: cs}, cs
 }
 
 var _ = Describe("GenerateKubeconfig", func() {

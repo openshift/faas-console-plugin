@@ -113,6 +113,9 @@ var _ = Describe("API routes", func() {
 		Entry("read credential", http.MethodGet, "/api/v1/scm/github/credential"),
 		Entry("delete credential", http.MethodDelete, "/api/v1/scm/github/credential"),
 		Entry("list functions", http.MethodGet, "/api/v1/func/list"),
+		Entry("list projects", http.MethodGet, "/api/v1/projects"),
+		Entry("list secrets", http.MethodGet, "/api/v1/projects/demo/secrets"),
+		Entry("list config maps", http.MethodGet, "/api/v1/projects/demo/configmaps"),
 	)
 
 	It("keeps health, static files, and workflow SSE outside the credential middleware", func() {

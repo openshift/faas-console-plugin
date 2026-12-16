@@ -53,6 +53,7 @@ var _ = Describe("POST /api/v1/func/create", func() {
 		var gotSecretName string
 		var gotPushOwner, gotPushRepo, gotPushBranch, gotPushMessage string
 		var gotPushFiles []scm.FileEntry
+		var gotCheckedProject string
 		w := doCreate(func() {
 			withSCMStub(&scm.ClientStub{
 				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
@@ -69,9 +70,15 @@ var _ = Describe("POST /api/v1/func/create", func() {
 					return nil
 				},
 			})
-			withClusterStub(&cluster.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					gotCheckedProject = project
+					return nil
+				},
+			})
 		})
 		Expect(w.Code).To(Equal(http.StatusCreated))
+		Expect(gotCheckedProject).To(Equal("default"))
 		Expect(gotTopics).To(Equal([]string{"serverless-function"}))
 		Expect(gotSecretName).To(Equal("KUBECONFIG"))
 		Expect(gotPushOwner).To(Equal("alice"))
@@ -114,6 +121,7 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			Expect(w.Code).To(Equal(expectedCode))
 		},
 		Entry("scaffold generation fails", func() {
+			withClusterStub(&cluster.ClientStub{})
 			orig := generateScaffold
 			generateScaffold = func(cfg functions.ScaffoldConfig) ([]scm.FileEntry, error) {
 				return nil, errors.New("disk full")
@@ -127,6 +135,42 @@ var _ = Describe("POST /api/v1/func/create", func() {
 				return nil, errors.New("connection refused")
 			}
 			DeferCleanup(func() { newClusterClient = orig })
+		}, http.StatusBadGateway),
+
+		Entry("project does not exist", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectNotFound
+				},
+			})
+		}, http.StatusNotFound),
+
+		Entry("project access denied", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectForbidden
+				},
+			})
+		}, http.StatusForbidden),
+
+		Entry("project is being deleted", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectTerminating
+				},
+			})
+		}, http.StatusConflict),
+
+		Entry("project check fails with a generic error", func() {
+			withSCMStub(&scm.ClientStub{})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return errors.New("api server unavailable")
+				},
+			})
 		}, http.StatusBadGateway),
 
 		Entry("InitRepo returns ErrRepoExists", func() {
@@ -210,6 +254,45 @@ var _ = Describe("POST /api/v1/func/create", func() {
 			withClusterStub(&cluster.ClientStub{})
 		}, http.StatusBadGateway),
 	)
+
+	It("does not scaffold, provision RBAC or create the repo when the project check fails", func() {
+		calls := map[string]int{}
+		recordCall := func(key string) { calls[key]++ }
+
+		w := doCreate(func() {
+			orig := generateScaffold
+			generateScaffold = func(cfg functions.ScaffoldConfig) ([]scm.FileEntry, error) {
+				recordCall("generateScaffold")
+				return orig(cfg)
+			}
+			DeferCleanup(func() { generateScaffold = orig })
+			withSCMStub(&scm.ClientStub{
+				OnInitRepo: func(ctx context.Context, owner, name, branch string, topics []string) error {
+					recordCall("initRepo")
+					return nil
+				},
+				OnDeleteRepo: func(ctx context.Context, owner, repo string) error {
+					recordCall("deleteRepo")
+					return nil
+				},
+			})
+			withClusterStub(&cluster.ClientStub{
+				OnCheckProject: func(ctx context.Context, project string) error {
+					return cluster.ErrProjectNotFound
+				},
+				OnCreateServiceAccount: func(ctx context.Context, namespace string) (bool, error) {
+					recordCall("createServiceAccount")
+					return true, nil
+				},
+				OnDeleteServiceAccount: func(ctx context.Context, namespace string) error {
+					recordCall("deleteServiceAccount")
+					return nil
+				},
+			})
+		})
+		Expect(w.Code).To(Equal(http.StatusNotFound))
+		Expect(calls).To(BeEmpty())
+	})
 
 	It("returns 400 for a malformed request body", func() {
 		h := &Handlers{}

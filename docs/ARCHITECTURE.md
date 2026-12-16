@@ -102,6 +102,7 @@ Go + `net/http` standard library. Key dependencies:
 | Dependency | Role |
 |---|---|
 | `k8s.io/client-go` | Kubernetes API client (SA, RBAC, TokenRequest, kubeconfig) |
+| `openshift/client-go` + `openshift/api` | OpenShift Project API client (list the projects visible to the caller) |
 | `google/go-github/v90` | GitHub API client |
 | `knative.dev/func` | Function scaffold generation |
 | `onsi/ginkgo` + `onsi/gomega` | Test framework |
@@ -111,7 +112,7 @@ Go + `net/http` standard library. Key dependencies:
 | Package | Responsibility |
 |---|---|
 | `kube` | Shared Kubernetes connection: builds a `*rest.Config` from host/token/caCert (or in-cluster), including the JSON content config and the default request timeout |
-| `cluster` | Kubernetes provisioning: service account, RBAC provisioning, TokenRequest, kubeconfig generation; per-namespace existence checks |
+| `cluster` | Kubernetes provisioning: service account, RBAC provisioning, TokenRequest, kubeconfig generation; per-project existence checks; introspection for the create form (projects visible to the caller, system-project rule, Secret/ConfigMap key names) |
 | `functions` | Function lifecycle via knative/func: cluster queries behind the growable `functions.Client` facade (lists today), plus source/CI scaffold generation (`Generate`) |
 | `handler` | HTTP handlers: input validation, orchestration, error mapping |
 | `scm` | SCM abstraction types (`Platform`, `Registry`, `Client`) and filesystem helpers |
@@ -168,21 +169,25 @@ The PAT does not stay in the browser. `POST /api/v1/scm/github/credential` verif
 `scm.Registry` maps `scm.Platform` → `scm.ClientFactory`. The active registry lives at `config.SCMRegistry`, a package-level var that tests swap out via `withSCMMock`. Handlers never reference a concrete SCM client type. The platform is currently resolved statically (`scm.DefaultPlatform = GitHub`), but the registry is designed to support dynamic platform selection — the handler can later derive the platform from the request body or header without changes to the registry or client implementations.
 
 **Repo function namespace validation uses `Get` per namespace, not `List` all namespaces**
-When `listRepoFunctions` collects repo-backed functions, it validates each function's namespace against the cluster using `cluster.Client.CheckNamespace`, which calls `CoreV1().Namespaces().Get(ctx, namespace, ...)`. Three outcomes are possible:
+When `listRepoFunctions` collects repo-backed functions, it validates each function's namespace against the cluster using `cluster.Client.CheckProject`, which calls `CoreV1().Namespaces().Get(ctx, namespace, ...)`. Four outcomes are possible:
 
-- **404 Not Found** (`cluster.ErrNamespaceNotFound`): namespace is confirmed absent. The function is shown with `err: "func.yaml: namespace does not exist"`.
-- **403 Forbidden** (`cluster.ErrNamespaceForbidden`): namespace exists but the caller's OCP token cannot access it. The function is shown with `err: "func.yaml: namespace access denied"` so the user can see it and request access.
+- **404 Not Found** (`cluster.ErrProjectNotFound`): namespace is confirmed absent. The function is shown with `err: "func.yaml: namespace does not exist"`.
+- **403 Forbidden** (`cluster.ErrProjectForbidden`): namespace exists but the caller's OCP token cannot access it. The function is shown with `err: "func.yaml: namespace access denied"` so the user can see it and request access.
+- **Terminating** (`cluster.ErrProjectTerminating`): the namespace's `Status.Phase` is `Terminating`. It still exists until deletion finishes, so the function is shown without an error.
 - **Other error** (transient network or API failure): the function is shown with `err: "func.yaml: namespace check failed"` rather than being silently hidden or shown as NotDeployed.
 
 Using `List` all namespaces and then checking membership was rejected: `Namespaces().List(...)` returns only namespaces visible to the caller's token, and regular OCP users typically lack the cluster-wide `list` verb. `Get` per namespace is used instead: it requires only the `get` verb scoped to the target namespace, and disambiguates 404 (genuinely absent) from 403 (exists, no access) — a distinction that `List` cannot make.
 
 **Handler error mapping**
-`createFunction` wraps upstream failures explicitly:
+`createFunction` validates the target project with `cluster.Client.CheckProject` before generating the scaffold or provisioning any RBAC or SCM resources, so a missing, inaccessible or terminating project fails fast instead of surfacing as a misleading 502 from `ProvisionRBAC`. It wraps upstream failures explicitly:
 
 | Error | HTTP status |
 |---|---|
 | `scm.ErrUnauthorized` | 401 |
 | `scm.ErrRepoExists` | 409 |
+| `cluster.ErrProjectNotFound` | 404 |
+| `cluster.ErrProjectForbidden` | 403 |
+| `cluster.ErrProjectTerminating` | 409 |
 | `errUpstream` (cluster or SCM failure) | 502 |
 | validation failure | 400 |
 | internal error | 500 |
