@@ -9,16 +9,16 @@ require (
 	github.com/onsi/gomega v1.44.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sync v0.25.0
-	k8s.io/api v0.36.7
-	k8s.io/apimachinery v0.36.7
-	k8s.io/client-go v0.36.7
+	k8s.io/api v0.37.1
+	k8s.io/apimachinery v0.37.1
+	k8s.io/client-go v0.37.1
 	knative.dev/func v0.50.3
 	sigs.k8s.io/yaml v1.6.0
 )
 
 require (
-	github.com/openshift/api v0.0.0-20260702202555-ef71f942ef6c
-	github.com/openshift/client-go v0.0.0-20260703082747-24d059aea27a
+	github.com/openshift/api v0.0.0-20261217231624-38395b121464
+	github.com/openshift/client-go v0.0.0-20261216162715-8f0f78473d9b
 )
 
 require (
@@ -188,7 +188,7 @@ require (
 	k8s.io/cli-runtime v0.34.1 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
-	k8s.io/streaming v0.36.7 // indirect
+	k8s.io/streaming v0.37.1 // indirect
 	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3 // indirect
 	knative.dev/client/pkg v0.0.0-20261110135620-8f0ac119c59f // indirect
 	knative.dev/eventing v0.51.1-0.20261203143716-db0b85ac8fba // indirect
