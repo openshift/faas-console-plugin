@@ -2,6 +2,8 @@ package github
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,9 +15,30 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/openshift/faas-console-plugin/backend/scm"
+	"golang.org/x/crypto/nacl/box"
 )
 
 func isUnauthorized(err error) bool { return errors.Is(err, scm.ErrUnauthorized) }
+
+// alicePublicKey and alicePrivateKey are the RFC 7748 X25519 test vector key
+// pair. StoreSecret fixtures must use a valid X25519 point: crypto/ecdh (via
+// golang.org/x/crypto >= v0.60.0) rejects low-order inputs such as all-zero
+// keys, which GitHub never returns in practice.
+var (
+	alicePublicKey       = mustDecodeHex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+	alicePrivateKey      = mustDecodeHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+	alicePublicKeyBase64 = base64.StdEncoding.EncodeToString(alicePublicKey[:])
+)
+
+func mustDecodeHex(encoded string) [32]byte {
+	raw, err := hex.DecodeString(encoded)
+	if err != nil || len(raw) != 32 {
+		panic("invalid test key: " + encoded)
+	}
+	var key [32]byte
+	copy(key[:], raw)
+	return key
+}
 
 func newClient(handler http.HandlerFunc) scm.Client {
 	srv := httptest.NewServer(handler)
@@ -585,7 +608,7 @@ var _ = Describe("GitHub SCM client", func() {
 				case strings.Contains(r.URL.Path, "/actions/secrets/public-key"):
 					json.NewEncoder(w).Encode(map[string]string{
 						"key_id": "kid123",
-						"key":    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+						"key":    alicePublicKeyBase64,
 					})
 				case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/actions/secrets/"):
 					w.WriteHeader(http.StatusInternalServerError)
@@ -649,7 +672,7 @@ var _ = Describe("GitHub SCM client", func() {
 				case strings.Contains(r.URL.Path, "/actions/secrets/public-key"):
 					json.NewEncoder(w).Encode(map[string]string{
 						"key_id": "kid123",
-						"key":    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+						"key":    alicePublicKeyBase64,
 					})
 				case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/actions/secrets/KUBECONFIG"):
 					secretBody = map[string]string{}
@@ -661,7 +684,12 @@ var _ = Describe("GitHub SCM client", func() {
 			Expect(cl.StoreSecret(context.Background(), "alice", "my-func", "KUBECONFIG", "kubeconfig-value")).To(Succeed())
 			Expect(secretBody).NotTo(BeNil())
 			Expect(secretBody["key_id"]).To(Equal("kid123"))
-			Expect(secretBody["encrypted_value"]).NotTo(BeEmpty())
+
+			encrypted, err := base64.StdEncoding.DecodeString(secretBody["encrypted_value"])
+			Expect(err).NotTo(HaveOccurred())
+			decrypted, ok := box.OpenAnonymous(nil, encrypted, &alicePublicKey, &alicePrivateKey)
+			Expect(ok).To(BeTrue())
+			Expect(string(decrypted)).To(Equal("kubeconfig-value"))
 		})
 	})
 })
