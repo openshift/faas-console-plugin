@@ -52,7 +52,7 @@ export OCP_VERSION ?= $(shell node -p "require('./package.json').consolePlugin.d
 .PHONY: help install-frontend build-frontend lint-frontend unit-frontend type-check test-e2e verify \
         install-backend build-backend build-fakegithub unit-backend lint-backend fmt-backend \
         image deploy undeploy deploy-dev setup-serverless \
-        dev dev-% \
+        dev dev-% prepare \
         build lint unit e2e
 
 .DEFAULT_GOAL := help
@@ -70,6 +70,9 @@ dev: ## Start dev environment (also: dev-stop, dev-randomize-ports, dev-fake-gh,
 
 dev-%:
 	hack/dev.sh --$*
+
+prepare: install-frontend ## Prepare workspace (husky hooks + .tmp dir for vitest localStorage)
+	yarn prepare
 
 ##@ Frontend
 

@@ -109,6 +109,14 @@ oc patch consoles.operator.openshift.io cluster --type=json \
 - [Superpowers](https://github.com/obra/superpowers) (optional, enables your coding agents to brainstorm, write plans, use tdd, etc.)
 - [Jira CLI](https://github.com/ankitpokhrel/jira-cli/wiki/Installation) (optional, enables your coding agent to read Jira tickets)
 
+### Prepare
+
+Run once after cloning or creating a worktree:
+
+```shell
+make prepare # install git hooks and create the .tmp dir required by unit tests
+```
+
 ### Cluster setup
 
 ```shell
