@@ -63,8 +63,10 @@ For local runs, copy `.env.example` to `.env` and fill in your values
 cp .env.example .env
 ```
 
-The `/pdf-transcription-demo` skill reads `.env` and applies these values to
-the cluster.
+The `/pdf-transcription-demo` skill applies these values to the cluster
+without reading the key into the conversation. It only checks that
+`ANTHROPIC_API_KEY` is set and reads the `ANTHROPIC_BASE_URL` line, then
+creates the Secret with `--from-env-file`.
 
 If the API key is missing, the UI still loads and uploads return
 `ANTHROPIC_API_KEY environment variable is not set`.

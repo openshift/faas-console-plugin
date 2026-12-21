@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(oc whoami*), Bash(oc get *), Bash(oc create *), Bash(oc apply *), Bash(oc new-project *), Bash(oc project *), Bash(oc delete pipelinerun *), Bash(func create *), Bash(func deploy *), Bash(func info *), Bash(func version*), Bash(command -v *), Bash(ls *), Bash(cat *), Bash(test *), Bash(pwd), Bash(for *), Bash(brew install *), Bash(brew tap *), Bash(brew trust *), Bash(cp demo/pdf-transcriber/*), Bash(rm -f pdf-transcriber/src/*), Bash(sleep *), Read, Edit, AskUserQuestion
+allowed-tools: Bash(oc whoami*), Bash(oc get *), Bash(oc create *), Bash(oc apply *), Bash(oc new-project *), Bash(oc project *), Bash(oc delete pipelinerun *), Bash(func create *), Bash(func deploy *), Bash(func info *), Bash(func version*), Bash(command -v *), Bash(ls *), Bash(test *), Bash(pwd), Bash(grep -c '^ANTHROPIC_API_KEY=.' demo/pdf-transcriber/.env), Bash(grep '^ANTHROPIC_BASE_URL=' demo/pdf-transcriber/.env), Bash(brew install *), Bash(brew tap *), Bash(brew trust *), Bash(cp demo/pdf-transcriber/*), Bash(rm -f pdf-transcriber/src/*), Bash(sleep *), Read(pdf-transcriber/**), Edit(pdf-transcriber/func.yaml), AskUserQuestion
 description: Deploy the PDF transcriber demo to an OpenShift cluster
 ---
 
@@ -11,13 +11,22 @@ Walk the user through the full end-to-end flow: install prerequisites, log into 
 
 The function works with an API key from any LLM provider; this demo uses Anthropic as the example. It calls Claude through the Anthropic Messages API and needs an Anthropic API key or the key for an Anthropic-compatible gateway. If the user wants another provider, tell them this requires changing the API call in `Function.java` (see `demo/pdf-transcriber/README.md`) and ask how to proceed.
 
-Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL` only if they use an Anthropic-compatible gateway instead of the public Anthropic API. Then read `demo/pdf-transcriber/.env` and check that `ANTHROPIC_API_KEY` has a value. If it is empty, ask the user to fill it in and re-read. Do not proceed without it.
+Before starting, check if `demo/pdf-transcriber/.env` exists. If it does not, copy `demo/pdf-transcriber/.env.example` to `demo/pdf-transcriber/.env` and ask the user to fill in `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL` only if they use an Anthropic-compatible gateway instead of the public Anthropic API. Never read `demo/pdf-transcriber/.env` with the Read tool, `cat`, `source`, or any command that prints its contents. The API key must never enter this conversation. Check it only with these two commands:
 
-Never print, echo, or repeat the API key value, and never pass it on a command line. Refer to it only by name; the cluster Secret is created from the `.env` file in Phase 5.
+```bash
+# Prints 1 if ANTHROPIC_API_KEY has a value, 0 if not. Never prints the value.
+grep -c '^ANTHROPIC_API_KEY=.' demo/pdf-transcriber/.env
+# Prints only the ANTHROPIC_BASE_URL line (not a secret).
+grep '^ANTHROPIC_BASE_URL=' demo/pdf-transcriber/.env
+```
+
+If the count is `0`, ask the user to fill in `ANTHROPIC_API_KEY` and run the check again. Do not proceed without it.
+
+Never print, echo, or repeat the API key value, and never pass it on a command line. Refer to it only by name; the cluster Secret is created from the `.env` file in Phase 5 with `--from-env-file`, which does not print the value.
 
 - NAMESPACE: `pdf-transcriber`
 - API_KEY_SECRET: `anthropic-api-key` (Secret with key `ANTHROPIC_API_KEY`)
-- BASE_URL: `ANTHROPIC_BASE_URL` from `demo/pdf-transcriber/.env` (optional)
+- BASE_URL: `ANTHROPIC_BASE_URL` from the `grep '^ANTHROPIC_BASE_URL='` check above (optional)
 - DEMO_DIR: `demo/pdf-transcriber`
 - PROJECT_DIR: `pdf-transcriber`
 
@@ -95,7 +104,7 @@ Do NOT rewrite `func.yaml` from scratch. The `func` CLI generates fields like `c
   - `S2I_SOURCE_DEPLOYMENTS_FILTER` = `lib quarkus-run.jar app quarkus`
 - Add these to `run.envs` if not already present:
   - `ANTHROPIC_API_KEY` = `{{ secret:anthropic-api-key:ANTHROPIC_API_KEY }}` (a Secret reference; never put the key value in `func.yaml`)
-  - `ANTHROPIC_BASE_URL` = value loaded from `demo/pdf-transcriber/.env`, only if it is set there
+  - `ANTHROPIC_BASE_URL` = the BASE_URL value from the check in Variables, only if it is set
 
 Show the user the planned changes and confirm before editing.
 

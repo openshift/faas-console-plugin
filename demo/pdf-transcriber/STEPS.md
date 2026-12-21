@@ -159,33 +159,24 @@ the build fails if only `Function.java` is replaced. `index.html` is embedded
 in `Function.java`; the standalone copy in this directory is only for
 previewing the UI locally.
 
-Also replace the scaffolded tests, which reference the `Input` and `Output`
-classes that the new `Function.java` no longer uses:
-
-- `src/test/java/functions/FunctionTest.java`:
-
-  ```java
-  package functions;
-
-  import org.junit.jupiter.api.Test;
-
-  class FunctionTest {
-      @Test
-      void placeholder() {
-      }
-  }
-  ```
-
-- `src/test/java/functions/NativeFunctionIT.java`:
-
-  ```java
-  package functions;
-
-  class NativeFunctionIT extends FunctionTest {
-  }
-  ```
-
 ![Step 5: Editing Function.java in the console](screenshots/05-edit-function.png)
+
+Then delete the scaffold files that the new `Function.java` no longer uses.
+Open the actions menu (⋮) next to each file in the tree and choose
+**Delete File**:
+
+- `src/test/java/functions/FunctionTest.java` and
+  `src/test/java/functions/NativeFunctionIT.java`: the scaffolded tests call
+  the old `Input`/`Output` API and would fail to compile. Delete both, since
+  `NativeFunctionIT` extends `FunctionTest`. You can also delete the whole
+  `src/test` folder with **Delete Folder**.
+- `src/main/java/functions/Input.java` and
+  `src/main/java/functions/Output.java`: no longer referenced.
+
+The build runs fine without tests. The deletions are pushed together with
+the other changes in Step 6.
+
+![Step 5: Deleting the scaffolded tests in the file tree](screenshots/05b-delete-tests.png)
 
 ### Step 6: Save and deploy
 
@@ -270,8 +261,9 @@ you no longer need them.
   click the **Repository** link), and check operator health with
   `oc get csv -A | grep serverless`.
 - **Build fails with compilation errors**: verify that `Function.java`,
-  `pom.xml`, `application.properties` and both test files were replaced in
-  Step 5. The scaffolded `pom.xml` does not include the Anthropic SDK.
+  `pom.xml` and `application.properties` were replaced and both test files
+  were deleted in Step 5. The scaffolded `pom.xml` does not include the
+  Anthropic SDK.
 - **Uploads return `ANTHROPIC_API_KEY environment variable is not set`**: the
   `ANTHROPIC_API_KEY` Secret reference is missing from `func.yaml`. Add it in
   the editor (Step 5) and click **Save & Deploy**.
