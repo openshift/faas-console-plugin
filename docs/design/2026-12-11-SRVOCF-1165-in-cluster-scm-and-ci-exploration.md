@@ -10,6 +10,20 @@
 
 ---
 
+## TL;DR
+
+**CI/CD recommendation is decided: C1, func tooling in a Kubernetes Job.** On the stated goals, speed and no dependencies, it is the fastest option (one pod, two image pulls, no PVC) and installs no operator, and it covers all four runtimes today through the s2i/buildah split. C5 (OpenShift BuildConfig) is the strongest challenger and loses on two independent counts, runtime coverage and lifecycle ([question 4](#still-open)). C2 remains the documented way back if [question 7](#still-open) rejects the cost below.
+
+**SCM is deliberately not decided.** Two finalists survive: **S3**, bare git repos served over smart HTTP, and **S5**, source trees as OCI artifacts in the internal registry. The choice turns on two levers, [question 3](#still-open) (developer access to the store) and [question 6](#still-open) (registry pruner exposure), with the decision rule in §6.2.
+
+**What both combinations buy:** no GitHub account, PAT or repo at create time, no exported kubeconfig so the §2.4 compound credential failures die as a class, and e2e that finally executes a real build and deploy.
+
+**What it costs:** a job image we compose and ship, an SCC of our own rather than Pipelines', the `PipelinesProvider` glue rebuilt in the backend, and a console build path that diverges from the operator's ([question 7](#still-open)). Under S3, a single-replica store workload that is a SPOF for authoring. Under S5, a tag-based versioning model we design and keep correct.
+
+**Status:** seven open questions gate the work ([§8](#still-open)), and nothing is built until they are answered. The options that lost are summarized in §4 and §5, with their full sections in the [companion document](2026-12-11-SRVOCF-1165-option-details.md).
+
+---
+
 ## 1. The question
 
 Today a user cannot create a function without a GitHub account, a PAT with the right scopes, and a repo. The goal is an on-cluster default path: open Console, write code, deploy. GitHub becomes opt-in.
@@ -17,9 +31,9 @@ Today a user cannot create a function without a GitHub account, a PAT with the r
 Two concerns, to be evaluated separately and in combination:
 
 - **SCM.** Where does function source live, and how is it versioned?
-- **CI/CD.** What builds the image and deploys the Knative service?
+- **CI/CD.** What builds the image and deploys the Function?
 
-This document inventories the current state, lists every option considered including the ones that lose, recommends a CI/CD option, narrows the SCM options to two finalists whose choice turns on two open questions, presents the resulting candidate combinations, and enumerates the work required in this repo, in `openshift/functions`, and in `openshift/functions-operator`.
+This document inventories the current state, recommends a CI/CD option, narrows the SCM options to two finalists whose choice turns on two open questions, presents the resulting candidate combinations, and enumerates the work required in this repo, in `openshift/functions`, and in `openshift/functions-operator`.
 
 ---
 
@@ -81,20 +95,20 @@ Three constraints frame every option below. The plugin has to run on **OCP 4.22 
 
 Any on-cluster storage choice has to answer one question: how does the source get from where we keep it into the build. If the build can only clone a git repository, the storage must be a git server. So it matters which parts of the system genuinely require a git URL.
 
-**For Tekton, func supports two source modes, and only one of them involves git.** On the command line they differ by a single flag:
+**For Tekton, func supports two source modes, and only one of them involves git:**
 
 ```sh
 func deploy --remote                     # upload: tar the local directory into the build's PVC
 func deploy --remote --source=https://example.com/alice/myfunc.git [--revision=v1.2.0] [--source-dir=sub/path]
 ```
 
-`PipelinesProvider.Run` ([pipelines_provider.go:197](https://github.com/openshift/functions/blob/main/pkg/pipelines/tekton/pipelines_provider.go), in the `openshift/functions` module this backend builds against) branches on `f.Build.Source.URL == ""`, and there is no `else`. With no URL it tars `f.Root` into the build's PVC (`sourcesAsTarStream`, applying `.funcignore` and `.gitignore`). With a URL it skips the upload and renders the URL and revision into the PipelineRun as the `gitRepository` and `gitRevision` params, where the Task's `fetch-src` step clones them. That step carries a `when` guard on `GIT_REPOSITORY` being non-empty, so upload mode skips it and the build reads what the uploader pod already placed in the PVC under `source/`. The two modes converge after that first step. `f.Root` is just a directory, and the backend already produces exactly such a directory today when it scaffolds into `os.MkdirTemp` ([backend/functions/scaffold.go:34-40](../../backend/functions/scaffold.go#L34-L40)). **So func can already build from non-git storage, with no change to func.**
+`PipelinesProvider.Run` ([pipelines_provider.go:197](https://github.com/openshift/functions/blob/main/pkg/pipelines/tekton/pipelines_provider.go), in the `openshift/functions` module this backend builds against) branches on `f.Build.Source.URL == ""`. With no URL it tars `f.Root` into the build's PVC (`sourcesAsTarStream`, applying `.funcignore` and `.gitignore`); with a URL it renders the URL and revision into the PipelineRun as the `gitRepository` and `gitRevision` params, and the Task's `fetch-src` step clones them, guarded by a `when` on `GIT_REPOSITORY` being non-empty so upload mode skips it. The two modes converge after that first step. `f.Root` is just a directory, and the backend already produces exactly such a directory today when it scaffolds into `os.MkdirTemp` ([backend/functions/scaffold.go:34-40](../../backend/functions/scaffold.go#L34-L40)). **So func can already build from non-git storage, with no change to func.**
 
-**What `--remote` actually creates.** An imperative "build and deploy this, now", not the setting up of a standing CI trigger. Each invocation applies five things to the function's namespace. Created once and reused: a PVC `func-<hash>-<builder>-<upload|git>-pvc`, a dockerconfigjson Secret per function (skipped entirely when the registry credentials have no username), and a Pipeline of the same name (`AlreadyExists` tolerated, with Tasks inlined as `taskSpec`, so no Task object is ever created). Created per deploy: **one PipelineRun** (`generateName: <pipeline>-run-`) and, in upload mode only, a transient `volume-uploader-*` pod. The PipelineRun is the part that executes - a Pipeline on its own is an inert definition - so the flags above reach the cluster as PipelineRun params.
+**What `--remote` actually creates** is an imperative "build and deploy this, now", not the setting up of a standing CI trigger. Created once and reused: a PVC `func-<hash>-<builder>-<upload|git>-pvc`, a dockerconfigjson Secret per function (skipped when the registry credentials have no username), and a Pipeline of the same name (`AlreadyExists` tolerated, Tasks inlined as `taskSpec` so no Task object is ever created). Created per deploy: **one PipelineRun** (`generateName: <pipeline>-run-`) and, in upload mode only, a transient `volume-uploader-*` pod. The flags above reach the cluster as PipelineRun params.
 
-**Nothing on the cluster watches the repository.** There is no trigger, webhook or polling anywhere in this path. A second deploy means a second `func deploy --remote`, which creates a second PipelineRun. So "a change rebuilds the function" is not something we get from Tekton here: the backend has to invoke func on every save. PipelinesAsCode (C6) is the event-driven alternative, and it is a different mechanism with different prerequisites.
+**Nothing on the cluster watches the repository.** No trigger, webhook or polling exists anywhere in this path: a second deploy means a second `func deploy --remote`. So "a change rebuilds the function" is not something we get from Tekton here, and the backend has to invoke func on every save. PipelinesAsCode (C6) is the event-driven alternative, with different prerequisites.
 
-**What runs inside the pipeline.** One Task, `func-s2i`, five steps sharing the `source` workspace. Note that **deploy is a step inside the pipeline**, not a separate phase afterwards: one PipelineRun covers build and deploy together, which is why watching PipelineRuns (§5) covers both.
+**What runs inside the pipeline.** One Task, `func-s2i`, five steps sharing the `source` workspace. **Deploy is a step inside the pipeline**, not a separate phase afterwards: one PipelineRun covers build and deploy together, which is why watching PipelineRuns (§5) covers both.
 
 | Step | Image | Does |
 |---|---|---|
@@ -104,13 +118,9 @@ func deploy --remote --source=https://example.com/alice/myfunc.git [--revision=v
 | `build` | `quay.io/buildah/stable:v1.46.1-immutable` | a shell script: `buildah bud -f /gen-source/Dockerfile.gen`, then `buildah push` |
 | `func-deploy` | func-utils | `deploy <path> <image>`, creating or updating the Knative Service |
 
-**Who specifies all this: func does, compiled in.** The Task YAML is `//go:embed task-s2i.yaml.tmpl`, and `getTaskSpec` lifts its `spec` and inlines it into the Pipeline as `taskSpec`. The step images are Go vars settable only at build time via `-ldflags -X` (`FuncUtilImage`, `ScaffoldImage`, `S2IImage`, `BuildahImage`, `GitCloneBundle`, `GitInitImage`). At runtime the only knobs are the PipelineRun params above.
+**Who specifies all this: func does, compiled in.** The Task YAML is `//go:embed task-s2i.yaml.tmpl`, and `getTaskSpec` lifts its `spec` and inlines it into the Pipeline as `taskSpec`. The step images are Go vars settable only at build time via `-ldflags -X` (`FuncUtilImage`, `ScaffoldImage`, `S2IImage`, `BuildahImage`, `GitCloneBundle`, `GitInitImage`); at runtime the only knobs are the PipelineRun params above. **One exception matters to us:** `createAndApplyResource` ([templates.go:462-464](https://github.com/openshift/functions/blob/main/pkg/pipelines/tekton/templates.go)) applies `<projectRoot>/.tekton/pipeline.yaml` *instead of* the embedded template whenever that file exists. That cuts both ways: it is a supported customisation point, so tuning the build (caching, merged images, a host-builder step) need not mean forking func, which softens G3 and G4. But in upload mode the `projectRoot` is the directory we materialize from the store, so a `.tekton/pipeline.yaml` placed in a user's function source silently replaces the whole build pipeline. On a store where users can write arbitrary files through the editor, that is an escape hatch to allow or strip deliberately rather than discover, which lands on O2.
 
-**With one exception, which matters to us.** `createAndApplyResource` ([templates.go:462-464](https://github.com/openshift/functions/blob/main/pkg/pipelines/tekton/templates.go)) applies `<projectRoot>/.tekton/pipeline.yaml` *instead of* the embedded template whenever that file exists. This cuts both ways. It is a supported customisation point, so tuning the build (caching, merged images, a host-builder step) need not mean forking func, which softens G3 and G4. But in upload mode the `projectRoot` is the directory we materialize from the store, so a `.tekton/pipeline.yaml` placed in a user's function source silently replaces the whole build pipeline. On a store where users can write arbitrary files through the editor, that is an escape hatch to allow or strip deliberately rather than discover, which lands on O2.
-
-**Upload mode needs the source on a real filesystem, not in memory.** `sourcesAsTarStream` walks `f.Root` with `filepath.Walk` against the OS filesystem. Only `func.yaml` is synthesized in memory, and `Run` rejects up front a function with neither a source URL nor a root. The consequence for us is concrete: **on every upload-mode build, the plugin pod must write the whole function tree to local disk before calling func.** That is ephemeral scratch (an `emptyDir` or the container filesystem), not a PVC, and the backend already does exactly this when scaffolding into `os.MkdirTemp`. But it is not free: an ephemeral-storage request and limit sized for concurrent builds, a temp-directory lifecycle, and the same bytes serialized several times over (stored form, HTTP to the plugin, unpacked to disk, tarred by func, untarred into the build PVC by the uploader pod).
-
-Clone mode avoids all of it: with a source URL set, `f.Root` may be empty and func reads `func.yaml` straight from the repository in memory via `NewFunctionFromGit`, so **the plugin never touches the source bytes for a build at all**. On wall-clock the two are roughly even, since upload skips the Tekton bundle resolver and its `ghcr.io` StepAction fetch (one fewer image pull, one fewer egress requirement on disconnected clusters) but spawns the uploader pod instead.
+**Upload mode needs the source on a real filesystem, not in memory.** `sourcesAsTarStream` walks `f.Root` with `filepath.Walk` against the OS filesystem, only `func.yaml` is synthesized in memory, and `Run` rejects up front a function with neither a source URL nor a root. So **on every upload-mode build, the plugin pod must write the whole function tree to local disk before calling func.** That is ephemeral scratch (an `emptyDir`), not a PVC, and the backend already does exactly this when scaffolding into `os.MkdirTemp`. But it is not free: an ephemeral-storage budget sized for concurrent builds, a temp-directory lifecycle, and the same bytes serialized several times over (stored form, HTTP to the plugin, unpacked to disk, tarred by func, untarred into the build PVC by the uploader pod). Clone mode avoids all of it: with a source URL set, `f.Root` may be empty and func reads `func.yaml` straight from the repository in memory via `NewFunctionFromGit`, so **the plugin never touches the source bytes for a build at all**. On wall-clock the two are roughly even, since upload skips the Tekton bundle resolver and its `ghcr.io` StepAction fetch (one fewer image pull, one fewer egress requirement on disconnected clusters) but spawns the uploader pod instead.
 
 **What this leaves requiring a git URL:**
 
@@ -164,7 +174,7 @@ The existing endpoints map onto the steps directly: `GET /api/v1/func/list` is 1
 
 ## 4. Part 1: SCM options
 
-For each option the question that matters downstream is whether a cluster-side build can clone it, because that is what selects between func's two source modes (§3.1). It is recorded per option but kept out of the weighing, which is done on store merits ("What matters, and what it eliminates" below). The build in each diagram is a generic node: which mechanism runs it is §5's decision, not made here.
+For each option the question that matters downstream is whether a cluster-side build can clone it, because that is what selects between func's two source modes (§3.1). It is recorded per option but kept out of the weighing, which is done on store merits ("What matters, and what it eliminates" below). The two finalists carry their full sections here. The other nine are summarized in a few lines each, with their complete sections, diagrams included, in the [companion document](2026-12-11-SRVOCF-1165-option-details.md). The build in each diagram is a generic node: which mechanism runs it is §5's decision, not made here.
 
 > [!IMPORTANT] 
 > **What the diagrams make concrete, and it is the single most consequential fact in this section.** 
@@ -172,67 +182,11 @@ For each option the question that matters downstream is whether a cluster-side b
 
 ### S1. Zip file snapshots in a PVC
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph S["function-store Deployment, 1 replica"]
-    ST["store backend<br/>bespoke HTTP API"]
-  end
-  R1 -->|HTTP| ST
-  R2 -->|HTTP| ST
-  ST -->|mounts RWO| V[("PVC<br/>one zip per version")]
-  R1 -->|"trigger + upload source"| B["Build"]
-```
-
-A new zip per change. A cluster-side build cannot clone it, so we exemplified the upload path.
-
-**Upside:** the format needs no design, rollback is "restore snapshot N", and there is exactly one write path, which narrows the broken states the UI has to cope with (see "What loss of control actually resolves to" below).
-
-**What it needs:** a second backend service of our own, per the replica constraint above, and its full cost:
-
-- a new Deployment at one replica, which alone mounts the PVC
-- a container image for it (it can be the same image as the plugin with a different entrypoint, which keeps one build pipeline)
-- a bespoke HTTP API between plugin and store, which we design, document, version and keep compatible across upgrades
-- the versioning model itself: how "latest" resolves, how the index updates atomically, how snapshots are pruned
-- the operational surface: readiness, backup, restore, upgrade, and a new failure mode to debug
-
-Plus source delivery: any build that does not fetch its own source needs the plugin to move the stored bytes to the builder, and under func's upload mode (§3.1) that means unpacking the whole tree to local disk first, an ephemeral-storage budget and a temp-directory lifecycle. A CI that accepts a tar stream avoids the disk step, but that is the CI's decision, not the store's.
-
-**Downside:** storage grows by the whole tree on every edit (a quarkus scaffold with a lockfile rewritten on each save), comparing two versions means unpacking both, and the `Function` CRD cannot describe it without an API change (O1). Every save also serializes a whole zip and every read pays zip access.
+A new zip per change on a PVC, behind the same single-replica store workload every PVC-backed option needs. No format to design and exactly one write path, but storage grows by the whole tree per save, comparing two versions means unpacking both, and the versioning model (latest-resolution, atomic index updates, pruning) is ours to design and keep correct. Dominated on effort by the git-based options, which inherit versioning free. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s1-zip-file-snapshots-in-a-pvc).
 
 ### S2. Git bare repos in a PVC, not served
 
-One bare repo per function on a PVC mounted by a single-replica store workload. Nothing is exposed over the network: git is the on-disk format, not a service.
-
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph S["function-store Deployment, 1 replica"]
-    ST["store backend<br/>bespoke HTTP API"]
-  end
-  R1 -->|HTTP| ST
-  R2 -->|HTTP| ST
-  ST -->|mounts RWO| V[("PVC<br/>bare git repos")]
-  R1 -->|"trigger + upload source"| B["Build"]
-```
-
-One bare repo per function, read and written by the store backend with go-git. A cluster-side build cannot clone it, so the build gets source by materialize-and-upload.
-
-A note on the term, since it is jargon: a bare repo is a normal repo without a working tree. The contents of what would be `.git/` sit at the top level, conventionally in `myfunc.git/`. It is what every git server stores. Ordinary git commands still work on it, all the read ones (`git log`, `git show`, `git ls-tree`, `git diff`) and the ref-writing ones. Only the working-tree commands (`checkout`, `status`, `add`) do not apply, and we never need those. So the store stays inspectable with standard tooling even though nothing is served: someone debugging can `oc exec` in and run `git log`, or clone it locally for a look.
-
-**Upside:** the versioning model is one we neither design nor keep correct, with rollback, pruning and delta compression already solved inside it. `go-git/go-git/v5` and `go-billy` are already transitive dependencies, so no new direct dependency. And `git diff` between two stored versions is a primitive we get for nothing, which is what makes the "skip the build when only configuration changed" lever in §5 cheap to implement.
-
-**What it needs:** the store workload, meaning a single-replica Deployment alone mounting the PVC, a Service, and a bespoke tree-read and tree-write HTTP API we design and version. It also needs **go-git as the sole enforced writer**, because its locking cannot coordinate with anything else (below). Builds are fed by upload rather than clone, which under func means plugin scratch space and a temp-directory lifecycle. And the `Function` CRD needs a non-git source type (O1).
-
-**What go-git's ref discipline actually is**, since it decides the writer rule above. The gap is not compare-and-swap: `CheckAndSetReference` is a correct CAS, and of 50 concurrent writers against one base exactly one succeeds (though plain `SetReference` without it is silent last-writer-wins). The gap is coordination. go-git's advisory `flock()` and C git's `<ref>.lock` are **mutually invisible**, so a `git gc`, a server-side hook or an `oc exec` debug session shares no exclusion with the backend's writes. Separately, go-git writes loose refs in place, truncate-then-write, where C git writes a lock and `rename()`s it over, so a crash mid-write can tear a ref under go-git and cannot under C git. Hence the rule: nothing but go-git ever writes the repo.
-
-**Downside:** no git URL, so nobody can clone the function with their own git client. And it carries git's machinery for a user who never sees it, which is the substance of the objection in §8 [question 3](#still-open).
+S3 with the HTTP server switched off: git as the on-disk format, read and written only by the store backend through go-git. Inherits git's versioning free and `git diff` costs nothing, but no build can clone it, so builds are backend-fed, and go-git's locking is invisible to C git's (`flock()` against `<ref>.lock`, plus truncate-then-write refs that a crash can tear), so go-git must be the sole enforced writer. Whether the server is worth running is a CI question, so S2 is folded into the S3 bet and decided with it in §6. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s2-git-bare-repos-in-a-pvc-not-served).
 
 ### S3. Git bare repos served over HTTP
 
@@ -276,33 +230,7 @@ flowchart LR
 
 ### S4. Forgejo or Gitea on cluster
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph G["Gitea Deployment, 1 replica"]
-    GT["gitea pod<br/>git smart HTTP + REST API<br/>one service account, no end users"]
-  end
-  R1 -->|HTTP| GT
-  R2 -->|HTTP| GT
-  GT -->|mounts RWO| V[("PVC + sqlite<br/>repos")]
-  R1 -->|trigger| B["Build"]
-  B -->|"git clone"| GT
-```
-
-Evaluated here purely as a store. Its ability to run our existing workflow is a CI/CD property, assessed separately in §5.
-
-**Scoped deliberately as a cluster-internal git server: no Route, no end-user access, one service account.** Exposing a forge to users raises its own problems and buys little here, since the console is the interface. That scoping removes most of the usual objections, so what remains is the store evaluation.
-
-**Upside:** it supplies out of the box a real REST API for creating and deleting repositories, and a contents API where reading a file is a plain GET. Git smart HTTP is included, so the build clones directly. The API is GitHub-shaped, so much of the existing client code survives. It is one Deployment with a sqlite backend and a single PVC, no second database to run. And with no Route and no end users, there is no second login and no OIDC integration to build, and the attack surface shrinks to a cluster-internal Service.
-
-**It is not, however, a drop-in on OpenShift.** Neither the stock `gitea/gitea` image nor its `-rootless` variant starts under the default `restricted-v2` SCC: Gitea validates its own runtime identity and aborts with `mustCurrentRunUserMatch(): Expect user 'git' but current user is: 1000740000` when OpenShift assigns a UID from the namespace range, and its startup also chmods paths it does not own. Making it run means pinning the UID, arranging volume ownership and granting an SCC - work that is well-trodden in the community but is ours to carry and re-validate on every Gitea bump. That recurring OpenShift-fit cost sits on top of the CVE cadence below, and belongs in [question 1](#still-open).
-
-**What it needs:** the Deployment, Service and PVC, a service account and repo provisioning through the API, and a NetworkPolicy. Before any of that, it needs a product decision (open [question 1](#still-open)): Red Hat ships neither Gitea nor Forgejo, so adopting one means owning its CVE cadence inside a supported product, and picking between two diverged projects.
-
-**Downside:** Gitea logged 155 advisories between 19 April and 19 October 2026, a patch stream somebody has to track even when nothing is exposed. The two projects have diverged (Forgejo v10.0 was the last able to import a Gitea database, and only from Gitea 1.22 or older), so the choice is a long-term bet. It is a substantially larger body of third-party code holding every user's source than a CGI serving bare repos. And the web UI that would have been a free history and diff browser is unreachable under the scoping, since reaching it means exposing the forge.
+A cluster-internal forge, scoped to one service account with no Route and no end users. Out of the box it supplies a GitHub-shaped REST API (so much of the existing client code survives), a contents API where reading a file is a plain GET, and git smart HTTP so builds clone directly, all on one Deployment with a sqlite backend and a single PVC. Eliminated by the no-unshipped-products criterion: Red Hat ships neither project, Gitea logged 155 advisories between April and October 2026, the two projects have diverged, and neither image starts under `restricted-v2` without UID-pinning and SCC work we would re-validate on every bump. A yes to [question 1](#still-open) re-enters it against S3, where it wins on repo lifecycle. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s4-forgejo-or-gitea-on-cluster).
 
 ### S5. OCI artifacts in the internal registry
 
@@ -325,146 +253,33 @@ Push the source tree as an OCI artifact, version by tag. Treat this as POC-gated
 
 ### S6. Incremental diff snapshots in a PVC, served from memory
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph S["function-store Deployment, 1 replica<br/>working tree in memory"]
-    ST["store backend<br/>bespoke HTTP API"]
-  end
-  R1 -->|HTTP| ST
-  R2 -->|HTTP| ST
-  ST -->|mounts RWO| V[("PVC<br/>delta chain")]
-  R1 -->|"trigger + upload source"| B["Build"]
-```
-
-Working tree in memory (go-billy memfs), deltas persisted. That asymmetry is the option: the working-tree half is off the shelf (go-billy is already a transitive dependency), while no library in our stack produces a file-tree delta chain - that half is ours to design, which is the substance of the downside below. A cluster-side build cannot clone it, so builds are fed by the backend.
-
-**Upside:** the fastest option for read and write by a wide margin, and cheap to persist. Fits the observation that we need almost none of git's surface.
-
-**What it needs:** a store workload (single-replica Deployment, PVC, bespoke HTTP API) and an in-memory index. Then a delta-chain format with compaction, crash consistency and recovery, all ours to design and keep correct, plus a startup path that rebuilds the working tree by replaying that chain, with compaction bounding the replay length, since an unreplayable chain is total data loss. Builds are fed by upload rather than clone, which under func means plugin scratch space and a temp-directory lifecycle. And the `Function` CRD needs a non-git source type (O1).
-
-**Downside:** this is building a version control system: delta format, compaction, crash consistency and recovery are ours to get right and to keep right. The whole corpus is also resident, so memory scales with total stored source rather than with what is being edited, and the read and write speed claimed above holds only if a save does not wait on the delta append.
+Working tree in memory (go-billy memfs), deltas persisted on the volume. The fastest read and write of any option by a wide margin, but the delta chain (format, compaction, crash consistency, recovery, replay on startup) is a version control system we would design and keep correct, where a bug can destroy a user's only copy of their code. Eliminated on that criterion. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s6-incremental-diff-snapshots-in-a-pvc-served-from-memory).
 
 ### S7. SQLite in a PVC
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph S["function-store Deployment, 1 replica"]
-    ST["store backend<br/>bespoke HTTP API, single writer"]
-  end
-  R1 -->|HTTP| ST
-  R2 -->|HTTP| ST
-  ST -->|mounts RWO| V[("PVC<br/>one sqlite file")]
-  R1 -->|"trigger + upload source"| B["Build"]
-```
-
-Structurally this is the opaque-snapshot store again: a single-replica workload, a PVC, and a bespoke HTTP API that the plugin calls - **no SQL crosses the wire**, and there is no database server to run. SQLite is a C library linked into the store backend. What it changes is the inside: instead of snapshot files plus a hand-maintained index, every function's snapshots, index and metadata live in **one file on the volume**. The function code itself is stored in the database - each version's files become rows, `(version, path, content)` - so content and index are one transactional unit, which is the point of choosing an engine. A design where sqlite merely points at zip files beside it would split the write path again and forfeit the atomicity. The backend answers the API's read calls by querying that file, and writes each save as a single transaction, so a save commits or rolls back as a whole and a crash mid-write is undone by the journal. And the single file means a single writer by design, which happens to match the store's single replica.
-
-It is best read as an implementation choice for the snapshot model rather than a different model: what a version is, how "latest" resolves, and how history is pruned are still ours to design. SQLite supplies the lookup and the atomicity, not the versioning.
-
-**Upside:** transactional writes, and one easy-to-back-up file.
-
-**What it needs:** a store workload (single-replica Deployment, PVC, bespoke HTTP API), and a versioning model on top, which is ours to design, since sqlite is a storage engine rather than a versioning model. Builds are fed by upload rather than clone, which under func means plugin scratch space and a temp-directory lifecycle. And the `Function` CRD needs a non-git source type (O1).
-
-**Downside:** its single-writer requirement is free here only because the store workload is single-replica regardless, and the usual locking caveats on networked volumes still apply. Storage grows by the whole tree per saved version, with no cross-version delta and no compression unless the store adds it, so the file is bigger than the same trees zipped. Reclaiming deleted versions' space also means choosing a vacuum mode when the database is created, since switching later needs a full `VACUUM` that rewrites the file under an exclusive lock with room for a second copy while it runs.
+The snapshot model with sqlite as the engine: every function's snapshots, index and metadata in one transactional file behind the same single-replica store workload. Transactional writes and one easy-to-back-up file, but sqlite is a storage engine, not a versioning model, so latest-resolution, history and pruning are still ours to design, and storage grows by the whole tree per save with no delta or compression. Dominated on effort, same bill as S1. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s7-sqlite-in-a-pvc).
 
 ### S8. Kubernetes-native: source in a CR or ConfigMap
 
-```mermaid
-flowchart LR
-  BE["faas-console-plugin<br/>2 replicas, stateless"] -->|CRUD CR or CM| API["kube API server"]
-  API -->|persists to| V[("etcd<br/>1MiB per object, 8.6GB per cluster,<br/>no version history")]
-  BE -->|"trigger + upload source"| B["Build"]
-```
-
-**Upside:** discovery and source become one object, in the CR form (see below - the ConfigMap form cannot hold a tree at all).
-
-**First, what "source in an object" can actually mean**, because the two object types differ and it is not obvious. Binary content is not the obstacle: a ConfigMap has a `binaryData` field alongside `data`, so arbitrary bytes are allowed, carried base64-encoded and therefore costing 4/3 of their size against the object budget. The obstacle is **shape**. A ConfigMap is a flat map whose keys are validated against `[-._a-zA-Z0-9]+`, so a key cannot be a path: storing `src/main/java/functions/Function.java` is rejected outright. A source *tree* therefore cannot be one file per key. The two ways round it are to flatten paths into legal keys, which is a lossy encoding we would have to invent and reverse, or to put a tarball under a single key - at which point the object is an opaque blob and S8 has become S1 with etcd as the volume, losing the one thing that made it attractive. (A related trap: `oc create configmap --from-file=<dir>` is not recursive. On a quarkus scaffold it silently captures the seven top-level files and drops everything under `src/`, which makes it easy to measure this option as far smaller than it is.)
-
-A **custom resource does not share that limitation**: paths live in values rather than keys, so a `spec.files[]` array of `{path, content}` models a tree faithfully. On that point CRs and ConfigMaps are *not* alike, and only the CR form is a real candidate.
-
-**Rejected anyway, and not on size.** A whole scaffold stored as a gzipped tar in one key is 5.4KB for go, 5.7KB for python, 18KB for quarkus and 45KB for node, against an enforced ceiling of exactly 1,048,576 bytes - over twenty times the headroom even for the largest, and every one of them is accepted by the API server. What rules S8 out is everything after the first version. There is no history: `generation` and `resourceVersion` track current state only, so versioning means one object per saved version. And etcd is a replicated consensus store for cluster state, not a content store - every write goes through raft to every control-plane member, and the whole cluster shares a single backend quota, 8.6GB on a default install. A store whose growth competes with the cluster's own state fails the cluster rather than the user.
+Discovery and source become one API object. A CR with `spec.files[]` can model a tree faithfully, but a ConfigMap cannot, since its keys cannot be paths. Ruled out on mechanics rather than size: a whole scaffold is 5.4KB to 45KB against the 1MiB object ceiling, but etcd retains no prior versions (versioning means one object per save) and a store whose growth competes with the cluster's own state in a shared 8.6GB backend quota fails the cluster rather than the user. We will not keep user content in etcd. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s8-kubernetes-native-source-in-a-cr-or-configmap).
 
 ### S9. GitLab CE on cluster
 
-```mermaid
-flowchart LR
-  GL["GitLab CE<br/>Rails, Sidekiq, Gitaly"]
-  BE["faas-console-plugin<br/>2 replicas"] -->|REST API| GL
-  GL -->|connects| PG[("Postgres")]
-  GL -->|connects| RD[("Redis")]
-  GL -->|mounts RWO| V[("PVC: repos")]
-  B["Build"] -->|"git clone"| GL
-  BE -->|trigger| B
-```
-
-**What it is:** a full forge, a Rails application with Postgres, Redis, Sidekiq and Gitaly to operate. It can be scoped cluster-internal on one service account exactly as S4 is, so the end-user login is avoidable and is not what rules it out.
-
-**Upside:** complete forge capability out of the box.
-
-**Downside:** four backing services to run and upgrade.
+A full forge: a Rails application with Postgres, Redis, Sidekiq and Gitaly to operate, cluster-scopable exactly as S4 is so the end-user login is avoidable. Complete capability out of the box, four backing services to run and upgrade. Eliminated by the no-unshipped-products criterion, and stays dead at any answer to [question 1](#still-open). [Full section](2026-12-11-SRVOCF-1165-option-details.md#s9-gitlab-ce-on-cluster).
 
 ### S10. Snapshots in ODF object storage
 
-```mermaid
-flowchart LR
-  subgraph ODF["ODF, an extra operator<br/>with a node and disk footprint"]
-    NB["NooBaa<br/>S3 endpoint"]
-    NB -->|serves| V[("bucket")]
-  end
-  BE["faas-console-plugin<br/>2 replicas, stateless"] -->|"GET / PUT objects (S3)"| NB
-  OBC["ObjectBucketClaim"] -.->|"provisions bucket, Secret, ConfigMap"| NB
-  BE -->|"trigger + upload source"| B["Build"]
-```
-
-Not a format but a **substrate swap**: source objects live in a bucket obtained through an `ObjectBucketClaim`, so both plugin replicas read and write concurrently and nothing has to drop to one replica, removing the replica constraint outright. The operator already understands `objectbucket.io` claims and ships an `ObjectBucketSource` controller, so the concept is not foreign to the product.
-
-**How the claim works.** The `ObjectBucketClaim` (`objectbucket.io/v1alpha1`) is a namespaced CR, a PVC's counterpart for a bucket: when fulfilled, NooBaa returns the bucket, a Secret with AWS-style credentials and a ConfigMap with the S3 endpoint, after which the plugin speaks plain S3 and both replicas use the same credentials concurrently. NooBaa can back the bucket with a PVC-backed pool, Ceph RGW or an external cloud endpoint, so where the bytes land does not concern us. What ODF costs is the point, though. It is an extra operator rather than part of the platform, carrying a node and disk footprint that every cluster wanting functions would have to run, and standalone NooBaa is not a supported product, so the whole of ODF is what gets installed to obtain one bucket. Reaching a provider S3 directly is out of scope for the same reason this ticket exists - an external dependency with credentials and egress, dead on disconnected clusters.
-
-**Upside:** no RWO constraint, no single-replica compromise, no separate store workload, and no volume to size, resize or back up by hand. Durability and replication come from the bucket.
-
-**What it needs:** ODF, the `ObjectBucketClaim` handled by the operator or the plugin, and a snapshot versioning model of one object per version, ours to design. NooBaa's S3 bucket versioning is only a partial assist, since versioning operations work on pool-backed buckets but version retrieval and delete markers are absent from its compatibility table, so the model must not depend on it. It also needs conditional-write coordination for concurrent writers, whose support varies across S3 implementations. Builds are fed by upload rather than clone, which under func means plugin scratch space and a temp-directory lifecycle. And the `Function` CRD needs a non-git source type (O1).
-
-**Downside:** ODF is an extra operator with a real node and disk footprint, which every cluster that wants functions would have to install and operate. More decisively, S5 reaches the same place with nothing installed, because the internal registry already serializes concurrent writers and needs no volume of ours, which leaves S10 adding a dependency for a property we have free. It also **constrains the format** to snapshot-style objects, one per version: a git-based format would need an object-storage `storage.Storer` that go-git does not provide, and one written by hand would be slow without a cache layer.
+A substrate swap rather than a format: an `ObjectBucketClaim` removes the RWO constraint outright, so both plugin replicas read and write concurrently with no store workload and no volume of ours to manage. But S5 reaches the same properties free using the internal registry, and ODF is an extra operator with a real node and disk footprint every functions cluster would carry, plus a snapshot versioning model ours to design (NooBaa's S3 versioning is only a partial assist). Eliminated on the no-new-operator criterion. [Full section](2026-12-11-SRVOCF-1165-option-details.md#s10-snapshots-in-odf-object-storage).
 
 ### S11. Tangled on cluster
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin Deployment, 2 replicas"]
-    R1["replica 1"]
-    R2["replica 2"]
-  end
-  subgraph K["knot Deployment, 1 replica<br/>single Rust binary<br/>git over SSH + HTTP"]
-    KS["knot-server"]
-  end
-  R1 -->|"git push / fetch<br/>repo lifecycle via XRPC, DID-anchored auth"| KS
-  R2 -->|git push / fetch| KS
-  KS -->|mounts RWO| V[("PVC<br/>bare repos + ACL files")]
-  B["Build"] -->|"git clone"| KS
-  KS -.->|"identity delegated out:<br/>DIDs, PDS-fetched SSH keys,<br/>relays and indexers"| AT["AT Protocol layer<br/>not wanted here"]
-```
-
-A knot (the self-hosted git server component) is a single Rust binary serving git over SSH and HTTP, with git itself as the only store, no database: bare repos and ACL files on a volume, identity delegated to AT Protocol (DIDs, PDS-fetched SSH keys, admin invite codes), CI on separate components (spindles), discovery on relays and indexers. It is open source, MIT licensed with the brand assets excepted, developed as a monorepo (`knot2`, `spindle`, `bobbin`, frontend and docs) by a small core team.
-
-**Upside:** a git server off the shelf, and the lightest forge-shaped one: one binary, one PVC, no database to operate, SSH and HTTP transports, LFS and ACLs included. It presents a real git URL, so the `Function` CRD is satisfiable as-is, clone mode works, and the versioning model is not ours to design.
-
-**What it needs:** a knot Deployment, PVC, Service and NetworkPolicy, with the identity layer scoped or disabled. Repo lifecycle runs through the XRPC API (`org.tangled.repo.createRepo`, `deleteRepo`), with the store's service account riding the DID-based auth, meaning service-auth JWTs minted via `org.tangled.repo.mintToken`, or falling back to the legacy admin-secret path.
-
-**Downside:** the API surface is AT Protocol-shaped, not GitHub-shaped. Repository lifecycle and git reads exist as XRPC verbs (`org.tangled.repo.createRepo`, `org.tangled.git.getTree`, `getBlob`, `getDiff` and a rich set besides), so the capability is present - but none of the existing `scm.Client` code survives, and authentication rides the DID machinery (service-auth JWTs minted through repo DIDs, signing keys sealed by the knot), which a cluster-internal service account must be contorted to use. It is self-hosted, not managed: we still run the Deployment, PVC, Service, upgrades and backups. And its supportability is where open [question 1](#still-open) bites hardest: a small core team, the server mid-migration from Go to Rust (with a do-not-use-`latest` warning), and no advisory process at the scale a supported product would need. Its one interesting idea, git as the only store with no database, is a well-tested insight with an identity protocol attached.
+A knot, the lightest forge-shaped server: a single Rust binary serving git over SSH and HTTP, git as the only store, no database. A real git URL, so the CRD is satisfiable as-is, but the API surface is AT Protocol-shaped (XRPC verbs, DID-based service auth) so none of the existing `scm.Client` code survives, and supportability bites hardest of all the third-party options: a small core team, a server mid-migration from Go to Rust, no advisory process. Eliminated, stays dead at any answer to [question 1](#still-open). [Full section](2026-12-11-SRVOCF-1165-option-details.md#s11-tangled-on-cluster).
 
 ### How each option fills it
 
 The columns are the skeleton's steps (§3.3): 1 to 4 map directly, and the last column states a capability rather than a mechanism - whether a build can fetch its own source, or whether the backend must deliver it. Which CI exercises that capability, and what delivery costs, is §5's decision. Each option's section attributes those costs where they apply, and §6.1 checks the pairings.
 
-**What the 1 List column is answering.** Today GitHub plays registry-of-record ("what functions exist") and `func list` plays runtime state ("what is deployed here"). The handler unions the two, repo items first, deduplicated by the `(namespace, name)` parsed from each repo's `func.yaml` ([backend/handler/list.go:102-116](../../backend/handler/list.go#L102-L116)). The registry role cannot move to the Knative service, because deployment is a consequence of a function rather than the function itself: a function whose first build failed, one not yet built, one undeployed, or one whose service was deleted out from under it must all stay listed and editable, and deleting a service must not delete the function. So every option needs something that answers "what exists", which is what this column records, and the cluster list survives in every option only as status enrichment (deployed or not, route URL), never as the registry. Each cell answers the store-side half alone. Per-user visibility is the plugin's job on top (P11), and the `Function` CR takes over as the index when SRVOCF-854 lands after this work, at which point the column collapses to one `list` call.
+**What the 1 List column is answering.** Today GitHub plays registry-of-record ("what functions exist") and `func list` plays runtime state ("what is deployed here"), unioned by the handler and deduplicated by the `(namespace, name)` parsed from each repo's `func.yaml` ([backend/handler/list.go:102-116](../../backend/handler/list.go#L102-L116)). The registry role cannot move to the Knative service, because deployment is a consequence of a function rather than the function itself: a function that failed its first build or lost its service must stay listed and editable. So every option needs something that answers "what exists", which is what this column records, and the cluster list survives only as status enrichment, never as the registry. Per-user visibility is the plugin's job on top (P11), and the `Function` CR takes over as the index when SRVOCF-854 lands after this work.
 
 | | 1 List | 2 Editor read | 3-4 Save | Can a build fetch its own source? |
 |---|---|---|---|---|
@@ -499,7 +314,7 @@ Most of the ticket's pain points are settled by the **CI** choice rather than th
 
 So the CI choice carries four of the eight on its own, the SCM choice carries three, and only two are covered by either. **Neither lever alone fixes the set**, which is the argument for treating this as one decision with two halves rather than two independent choices.
 
-**What "loss of control" actually resolves to**, since the table scores it only partly fixed. An in-cluster store does not make broken functions impossible, and the distinction decides what we would have to build. What goes entirely is the object surface, because those objects stop existing: no repo to delete, no branch to rename, no topic to remove, no workflow file to edit, no Actions secret to rotate, no truncated trees to reject, which is most of the defensive code in `list.go` and `GetFiles` today. What merely becomes preventable rather than detectable is bad file content, since a user can still type invalid YAML into `func.yaml` in the console editor. Today GitHub accepts the push and we find the damage on the next read, whereas one admitted write path can validate and reject before storing, which under S3 is a pre-receive hook on the store's git endpoint rather than a bespoke handler. That is a feature we would have to write, not something the store gives us. And a user remains free to write a function that does not work, which is not a bug class to close. So the honest claim is narrower than "the backend owns every byte": the ways a function can break without the console doing it drop to the ones we choose to allow through our own validation.
+**What "loss of control" actually resolves to**, since the table scores it only partly fixed. What goes entirely is the object surface, because those objects stop existing: no repo to delete, no branch to rename, no topic to remove, no workflow file to edit, no Actions secret to rotate, no truncated trees to reject, which is most of the defensive code in `list.go` and `GetFiles` today. What becomes preventable rather than detectable is bad file content, since a user can still type invalid YAML into `func.yaml` in the console editor. One admitted write path can validate and reject before storing (under S3 a pre-receive hook), which is a feature we would write, not something the store gives us. And a user remains free to write a function that does not work, which is not a bug class to close. So the honest claim is narrower than "the backend owns every byte": the ways a function can break without the console doing it drop to the ones we choose to allow through our own validation.
 
 ### Side by side, against the ticket's criteria
 
@@ -535,8 +350,8 @@ Start from what is important to us rather than from the options, and apply what 
 
 | Criterion | Eliminates | What would revive it |
 |---|---|---|
-| No dependency on a product Red Hat does not ship | **S4** (Gitea/Forgejo), **S9** (GitLab), **S11** (Tangled) | [Question 1](#still-open), and only for S4: if we can own a forge's CVE stream in a supported product, S4 re-enters and §6's untie is re-run against it. S9 stays dead regardless, on four backing services to run and upgrade (Postgres, Redis, Sidekiq, Gitaly). S11 stays dead on supportability rather than shape: a small core team, a server mid-migration from Go to Rust carrying a do-not-use-`latest` warning, and no advisory process at all, which is a worse position than a busy one. Its ATProto-shaped API would also cost a client we write, though S3 and S5 need one too |
-| No new operator | **S10** (ODF) | Nothing. S5 already delivers S10's entire upside (no RWO constraint, no store workload, no volume of ours, both replicas writing concurrently) using a registry the create flow hardcodes, so the ODF footprint buys a different API over a property we have free. ODF's subscription terms are worth confirming before anyone cites them, but this row does not rest on them |
+| No dependency on a product Red Hat does not ship | **S4** (Gitea/Forgejo), **S9** (GitLab), **S11** (Tangled) | [Question 1](#still-open), and only for S4: if we can own a forge's CVE stream in a supported product, S4 re-enters and §6's untie is re-run against it. S9 stays dead regardless, on four backing services to run and upgrade. S11 stays dead on supportability rather than shape: a small core team, a server mid-migration from Go to Rust carrying a do-not-use-`latest` warning, and no advisory process at all. Its ATProto-shaped API would also cost a client we write, though S3 and S5 need one too |
+| No new operator | **S10** (ODF) | Nothing. S5 already delivers S10's entire upside (no RWO constraint, no store workload, no volume of ours, both replicas writing concurrently) using a registry the create flow hardcodes, so the ODF footprint buys a different API over a property we have free |
 | We will not keep user content in etcd | **S8** | Nothing. Size is not the obstacle - a whole scaffold is 5 to 45KB against a 1MiB ceiling - but etcd keeps no prior versions, and a per-version object in a replicated consensus store sharing one cluster-wide 8.6GB quota fails the cluster rather than the user |
 | We will not build our own version control system | **S6** | Nothing, as long as "the team designs and maintains a version control system" fails review. S6 would have us invent the hard parts (delta format, compaction, crash recovery), where a bug can destroy a user's only copy of their code. If edit speed ever becomes the top priority, it can be revisited later as a speed layer on whichever store wins |
 
@@ -544,7 +359,7 @@ That halves the field before anything is weighed: **S1, S2, S3, S5 and S7 surviv
 
 ### The replica constraint, restated as the cost baseline
 
-The plugin backend must stay multi-replica across nodes, RWX is ruled out on cost, and an RWO volume mounts read-write from one node at a time, so no PVC can be attached to the plugin pods. Independently of access modes, every surviving volume format needs a single writer anyway: go-git's locking does not interoperate with C git's (S2 above), and sqlite does not tolerate concurrent writers over a network filesystem. So every PVC-backed option lands in the same place: a dedicated single-replica store workload with its own Deployment, PVC and Service, which we build, ship, version, upgrade, monitor, back up and support.
+The plugin backend must stay multi-replica across nodes, RWX is ruled out on cost, and an RWO volume mounts read-write from one node at a time, so no PVC can be attached to the plugin pods. Independently of access modes, every surviving volume format needs a single writer anyway: go-git's locking does not interoperate with C git's (S2, [detail in the companion](2026-12-11-SRVOCF-1165-option-details.md#s2-git-bare-repos-in-a-pvc-not-served)), and sqlite does not tolerate concurrent writers over a network filesystem. So every PVC-backed option lands in the same place: a dedicated single-replica store workload with its own Deployment, PVC and Service, which we build, ship, version, upgrade, monitor, back up and support.
 
 That this store is then a single point of failure for create and edit is settled, not open ([§8](#settled)): accepted for tech preview, revisited at GA, with the blast radius bounded to authoring (running functions keep serving, the list page still reads cluster state from the API server, and a failed save is retryable rather than lossy as long as the tab stays open, because the editor holds the whole tree client-side).
 
@@ -585,7 +400,7 @@ Everything above the levers is stable. The eliminations, the cost baseline and t
 
 ## 5. Part 2: CI/CD options
 
-These options fill steps 5 to 9 of the skeleton (§3.3): trigger the build, get source into it, push the image, deploy, report status. Step 9 has enough machinery behind it that it gets its own section below ("Status observation across the options").
+These options fill steps 5 to 9 of the skeleton (§3.3): trigger the build, get source into it, push the image, deploy, report status. C1 and C5, the recommendation and its challenger, carry their full sections here. The other five are summarized in a few lines each, with their complete sections in the [companion document](2026-12-11-SRVOCF-1165-option-details.md). Step 9 has enough machinery behind it that it gets its own section below ("Status observation across the options").
 
 ### C1. func tooling in a Kubernetes Job
 
@@ -613,62 +428,15 @@ What C1 buys in latency is concrete, and the §5 levers land here as plain image
 
 ### C2. Tekton, via func's own `--remote`
 
-```mermaid
-flowchart LR
-  BE["faas-console-plugin<br/>invokes func deploy --remote<br/>(library call or binary)"] -->|"Pipeline once, PipelineRun per deploy,<br/>both from func's embedded template"| PR
-  subgraph PR["PipelineRun, one per deploy"]
-    direction LR
-    S1["fetch-src<br/>(skipped in upload mode)"] --> S2["func-scaffold"] --> S3["generate<br/>(s2i)"] --> S4["build<br/>(buildah)"] --> S5["func-deploy"]
-  end
-  STORE[("source store<br/>per §4 outcome")] -->|"clone mode: git clone"| S1
-  BE -->|"upload mode: tar stream"| UP["volume-uploader pod<br/>(transient)"]
-  UP -->|untar| V[("build PVC, one per function<br/>source/ and cache/")]
-  V -->|"workspace, mounted by every step"| PR
-  S4 -->|"buildah push"| R[("internal registry")]
-  S5 -->|"create/update"| KSVC["Knative/KEDA Service"]
-```
-
-Let func create the `Pipeline` and `PipelineRun`, by invoking `func deploy --remote` (§3.1) either as a library call or by shelling out to the binary as the operator does. We write no Tekton YAML.
-
-**Upside:** the mechanism the operator already drives, so one build path across the product. Covers all four runtimes via s2i and pack. Caching workspace, failure log extraction and cleanup already implemented. **Both source modes work, so this option is indifferent to the §4 outcome.** Status maps onto the existing four-value SSE contract by watching PipelineRuns.
-
-**Downside:** OpenShift Pipelines becomes a hard dependency of the plugin, and is not even an OLM-declared dependency of the operator today. A node function deploys in about 80 seconds on a warm single-node cluster, against roughly 30 for the same function under C1. Treat both as preliminary: single runs on one warm-cache single-node cluster, not an averaged benchmark. The gap looks structural rather than incidental. The run materialises four images before user code compiles - func-utils, `pipelines-git-init-rhel9`, `rhel9/buildah`, and the runtime's s2i builder image that `buildah bud` resolves from the `FROM` line. The git-init image is pulled even in upload mode, where the `fetch-src` step is skipped, because Tekton still materialises every step as a container. It also provisions one RWO PVC per function per builder per source-mode - `func-<hash>-s2i-upload-pvc`, requested at 750Mi - before any step runs, which is both latency and a per-function object to garbage-collect.
-
-What it does **not** cost, contrary to a reasonable reading of the template: func submits the PipelineRun with no `serviceAccountName` at all, but the OpenShift Pipelines webhook defaults it to the namespace's `pipeline` ServiceAccount, which runs under `pipelines-scc`. It does not fall back to `default`.
+Let func create the Pipeline and PipelineRun by invoking `func deploy --remote` (§3.1), as a library call or by shelling out to the binary the way the operator does. We write no Tekton YAML, it is the mechanism the operator already drives, it covers all four runtimes, both source modes work so it is indifferent to the §4 outcome, and status maps onto the SSE contract by watching PipelineRun conditions. It costs OpenShift Pipelines as a hard dependency the product does not declare, about 80s per node deploy against roughly 30 under C1 (preliminary, single warm-cache runs, but the gap looks structural: four images materialise before user code compiles, and a 750Mi RWO PVC is provisioned per function per builder before any step runs). It stays alive as the documented way back if [question 7](#still-open) rejects the divergence from the operator's build path. [Full section](2026-12-11-SRVOCF-1165-option-details.md#c2-tekton-via-funcs-own---remote).
 
 ### C3. Shipwright for builds, func for deploy
 
-```mermaid
-flowchart LR
-  BE["faas-console-plugin<br/>creates one BuildRun per build"] -->|create| B["Build / BuildRun<br/>(Builds for OpenShift operator,<br/>current line 1.9.2)"]
-  STORE[("source store<br/>per §4 outcome")] -->|"git source type: URL + revision<br/>(bundle/local for opaque stores)"| B
-  B -->|"executes as a TaskRun on"| TK["OpenShift Pipelines<br/>(hard prerequisite)"]
-  TK -->|"push image"| R[("internal registry")]
-  BE -->|"func deploy --image=<ref> --build=false<br/>(deploy-only, the image is already built)"| KSVC["Knative/KEDA Service"]
-```
-
-**Upside:** a supported Red Hat product rather than something we operate ourselves, rootless (no privileged SCC), with S2I and Buildah strategies covering our four runtimes. The S2I strategy builds from the same Red Hat s2i builder images, so its output stays UBI-based (§3). The Buildpacks strategy the product also ships uses upstream stacks and is not UBI-eligible. The model mirrors Pipeline and PipelineRun: a `Build` is the definition, a `BuildRun` is one execution, so the backend creates one BuildRun per build, and status comes off BuildRun conditions.
-
-**What it needs:** two operators OCP does not install by default, the Builds operator and OpenShift Pipelines beneath it. That prerequisite is stated in the Builds CSV's prose but declares no `required` CRDs, so OLM installs Builds onto a Tekton-less cluster and the failure surfaces at the first BuildRun. Source arrives through the `Build` spec's source types, none of which is a bare-tar upload: git takes a URL and revision, so a served store feeds it unchanged, while bundle and local both route a tar through the registry, and local does it with the Shipwright CLI rather than an API call.
-
-**Downside:** two, and both are structural. The strategies build the source as-is, skipping func's `func-scaffold` step, so the s2i-buildable layout would be ours to reproduce. And Shipwright's contract ends at the image, since a `BuildRun` succeeding means only that the image was pushed, so the backend still runs `func deploy` afterwards and build, deploy, the status watcher and the failure UX all split across two mechanisms. A custom strategy step could deploy instead, at the price of a deploy tool inside a build pod holding Knative access in the user's namespace, and "Succeeded" quietly meaning "deployed too".
+A supported Red Hat product, rootless, with S2I and Buildah strategies covering all four runtimes and UBI-based output. But it needs two operators OCP does not install by default (the Builds CSV declares no `required` CRDs, so the Pipelines prerequisite surfaces at the first BuildRun), its strategies build source as-is so func's scaffolding would be ours to reproduce, and its contract ends at the image, so build and deploy split across two mechanisms. [Full section](2026-12-11-SRVOCF-1165-option-details.md#c3-shipwright-for-builds-func-for-deploy).
 
 ### C4. Gitea or Forgejo Actions
 
-```mermaid
-flowchart LR
-  BE["faas-console-plugin<br/>push on save"] -->|push| G[("Gitea (S4)<br/>repo + generated workflow")]
-  G -->|"on: push"| WF["workflow run<br/>checkout, test, func deploy"]
-  WF -->|runs on| RN["in-cluster runner<br/>registration token,<br/>registry and API reach"]
-  WF -->|"KUBECONFIG secret,<br/>azure/k8s-set-context"| KSVC["Knative/KEDA Service"]
-  WF -->|"push image"| R[("internal registry")]
-```
-
-**Upside:** the existing generated workflow runs unchanged on an in-cluster runner, so e2e executes a real build against the real workflow definition, answering the testability pain point directly.
-
-**What it needs:** S4 as the store - and that is an assumption, not one pairing among many: a workflow-runner CI only makes sense when the source of truth is a forge, because the workflow file lives in the repo and the runner triggers off its push events. Under either §4 finalist, S3 or S5, C4 does not exist: there is no repo to hold `.github/workflows/func-deploy.yaml` and no Actions-shaped API to trigger, so C4's availability rides entirely on [question 1](#still-open) reviving S4. Plus runners: a registration token, and reach to the registry and API server.
-
-**Downside:** it preserves the kubeconfig-in-a-secret pattern rather than removing it, since the workflow still authenticates via `azure/k8s-set-context`.
+The existing generated workflow runs unchanged on an in-cluster runner, so e2e executes a real build against the real workflow definition, which answers the testability pain point directly. But it requires S4 as the store (under either finalist there is no repo to hold a workflow file and no Actions-shaped API to trigger), it needs runners with registration tokens and registry and API reach, and it preserves the kubeconfig-in-a-secret pattern this ticket exists to remove. Parked behind [question 1](#still-open) with S4. [Full section](2026-12-11-SRVOCF-1165-option-details.md#c4-gitea-or-forgejo-actions).
 
 ### C5. OpenShift BuildConfig + func deploy
 
@@ -689,39 +457,11 @@ flowchart LR
 
 ### C6. PipelinesAsCode
 
-```mermaid
-flowchart LR
-  BE["faas-console-plugin<br/>ConfigurePAC at connect time"] -->|"writes .tekton/*.yaml<br/>plus a Repository CR"| G[("git provider<br/>GitHub, or the store-as-git")]
-  G -->|"webhook: push<br/>(needs a Route and provider token)"| PAC["PipelinesAsCode<br/>(on top of OpenShift Pipelines)"]
-  PAC -->|creates| TK["PipelineRun<br/>runs the repo's .tekton/pipeline.yaml<br/>(func's template, §3.1)"]
-  G -.->|"fetch-src clones"| TK
-  TK -->|"push image"| R[("internal registry")]
-  TK -->|deploy| KSVC["Knative/KEDA Service"]
-```
-
-func's `ConfigurePAC` wires a repo to an existing PAC install, and it is first-class func functionality in the midstream we build against ([pipelines_pac_provider.go](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/pipelines/tekton/pipelines_pac_provider.go#L27), exposed through `pkg/functions.Client.ConfigurePAC`, so the backend can call it in-process off the same import it already uses - no func binary needed for the configuration step). Its three scopes, per its own doc comment: locally (create the `.tekton` directory), on cluster (create `Repository`, `Secret` and PVC), and on the remote git repo (webhook). It does not install PAC or Pipelines, only configures them, which is why those remain prerequisites below. A push then rebuilds without the backend in the trigger path: an event, not a call per save. What executes is the `.tekton/pipeline.yaml` it writes into the repo: func's embedded template rendered as YAML, the five steps §3.1 inventories, including the deploy step, so one run covers build and deploy together. Source arrives by clone: the push webhook makes PAC create the PipelineRun, whose `fetch-src` step clones the triggering repo - so the store has to be a git provider PAC can receive webhooks from (the Route below is that webhook ingress), an opaque store cannot participate at all, and the pipeline definition lives in user-editable source *by design*, making §3.1's `.tekton/pipeline.yaml` escape hatch load-bearing here rather than an edge case.
-
-**Upside:** event-driven rebuilds with nothing of ours in the trigger path, and the natural fit for externally-hosted repos later.
-
-**What it needs:** PAC on top of OpenShift Pipelines, a webhook Route into the cluster, and a provider token per git host.
-
-**Downside:** OpenShift Pipelines is a hard operator dependency, one OCP does not install by default and the product does not declare as an OLM dependency. On top of that, the Route and token add ingress surface and a per-provider configuration the backend would otherwise not own.
+func's `ConfigurePAC` wires a repo to an existing PAC install and a push rebuilds with nothing of ours in the trigger path: an event, not a call per save. But the store has to be a git provider PAC can receive webhooks from (an opaque store cannot participate at all), the pipeline definition lives in user-editable source by design (§3.1's `.tekton/pipeline.yaml` escape hatch becomes load-bearing), and it needs Pipelines plus PAC plus a webhook Route and a provider token per git host. Eliminated on the no-Pipelines goal. [Full section](2026-12-11-SRVOCF-1165-option-details.md#c6-pipelinesascode).
 
 ### C7. Build in-process in the plugin backend
 
-```mermaid
-flowchart LR
-  subgraph P["faas-console-plugin pod, 2 replicas"]
-    BE["request serving"]
-    B["pkg/oci host builder<br/>daemonless, pure Go,<br/>go and python only"]
-  end
-  B -->|"push image"| R[("internal registry")]
-  B -->|deploy| KSVC["Knative/KEDA Service"]
-```
-
-**Upside:** `pkg/oci` is daemonless pure Go - it pushes via `go-containerregistry`'s registry client ([pusher.go](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/pusher.go#L13-L19)), no daemon anywhere - so the backend could build and push with no pod at all: the theoretical floor on latency.
-
-**Downside:** it cannot build node or quarkus at all - [`builder.go:37-40`](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/builder.go#L37-L40) registers exactly two language builders, so those runtimes error out before any build starts, which alone disqualifies C7 as a default before the isolation argument even applies. Covering them is G2's subject, and the two are not equally cheap: node is interpreted (source plus a node base image, no compilation step), while quarkus needs a JDK and a Maven build, deepening the toolchain problem below even if G2 lands. The toolchain requirements are already heavier than they look: the go builder execs `go build` with static-linking flags ([go_builder.go:95](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/go_builder.go#L95)), the python builder creates a venv and runs `pip install` ([python_builder.go:64-91](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/python_builder.go#L64-L91)), and the builder itself execs `git describe` for version stamping ([builder.go:751](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/builder.go#L751)) - so the backend image would carry go, python, pip and git. And even where it works, its output is not UBI-based by default, failing §3's supportability constraint: go builds from scratch (a static binary and nothing else), and python defaults to `python:X.Y-slim` from Docker Hub ([python_builder.go:23-37](https://github.com/openshift/functions/blob/af227cf13bfc/pkg/oci/python_builder.go#L23-L37)) - non-deterministic across build environments and a pull disconnected clusters cannot make - unless `baseImage` in func.yaml pins a UBI base. Also, builds would share the pod's CPU and memory with request serving, with no resource isolation and nothing metering a build per user: a pathological build OOMs its pod, and sustained or concurrent builds degrade serving across both replicas through OOM-kill restart loops. Named to mark the edge of the trade space.
+`pkg/oci` is daemonless pure Go, so the backend could build and push with no pod at all: the theoretical floor on latency. But it registers only go and python language builders, so node and quarkus error out before any build starts (and quarkus drags a JDK and Maven into the backend image even once G2 lands), its output is not UBI-based by default, failing §3's supportability constraint, and builds share the pod's CPU and memory with request serving: a pathological build OOMs its pod, and a goroutine shares the cgroup and the OOM boundary, so it buys concurrency, not isolation. Named to mark the edge of the trade space. [Full section](2026-12-11-SRVOCF-1165-option-details.md#c7-build-in-process-in-the-plugin-backend).
 
 ### Where build time goes
 
