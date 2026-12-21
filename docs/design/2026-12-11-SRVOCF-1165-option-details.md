@@ -82,7 +82,7 @@ A note on the term, since it is jargon: a bare repo is a normal repo without a w
 
 **What go-git's ref discipline actually is**, since it decides the writer rule above. The gap is not compare-and-swap: `CheckAndSetReference` is a correct CAS, and of 50 concurrent writers against one base exactly one succeeds (though plain `SetReference` without it is silent last-writer-wins). The gap is coordination. go-git's advisory `flock()` and C git's `<ref>.lock` are **mutually invisible**, so a `git gc`, a server-side hook or an `oc exec` debug session shares no exclusion with the backend's writes. Separately, go-git writes loose refs in place, truncate-then-write, where C git writes a lock and `rename()`s it over, so a crash mid-write can tear a ref under go-git and cannot under C git. Hence the rule: nothing but go-git ever writes the repo.
 
-**Downside:** no git URL, so nobody can clone the function with their own git client. And it carries git's machinery for a user who never sees it, which is the substance of the objection in §8 [question 3](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open) of the main document.
+**Downside:** no git URL, so nobody can clone the function with their own git client. And it carries git's machinery for a user who never sees it, which is the substance of the objection in §7 [question 3](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open) of the main document.
 
 ### S4. Forgejo or Gitea on cluster
 
