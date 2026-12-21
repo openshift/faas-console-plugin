@@ -12,8 +12,6 @@
 
 This document holds the complete sections for every option the exploration did **not** carry forward in full: the SCM options S1, S2, S4, S6, S7, S8, S9, S10 and S11, and the CI/CD options C2, C3, C4, C6 and C7. The main document summarizes each of them in a few lines and links to the matching section here. The finalists' detail (S3, S5, C1, C5) stays in the main document.
 
-References to work items (P#, O#, G#) resolve in the main document, not here. Open questions link to the main document's [open-questions table](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open).
-
 ---
 
 ## Part 1: SCM options
@@ -82,7 +80,7 @@ A note on the term, since it is jargon: a bare repo is a normal repo without a w
 
 **What go-git's ref discipline actually is**, since it decides the writer rule above. The gap is not compare-and-swap: `CheckAndSetReference` is a correct CAS, and of 50 concurrent writers against one base exactly one succeeds (though plain `SetReference` without it is silent last-writer-wins). The gap is coordination. go-git's advisory `flock()` and C git's `<ref>.lock` are **mutually invisible**, so a `git gc`, a server-side hook or an `oc exec` debug session shares no exclusion with the backend's writes. Separately, go-git writes loose refs in place, truncate-then-write, where C git writes a lock and `rename()`s it over, so a crash mid-write can tear a ref under go-git and cannot under C git. Hence the rule: nothing but go-git ever writes the repo.
 
-**Downside:** no git URL, so nobody can clone the function with their own git client. And it carries git's machinery for a user who never sees it, which is the substance of the objection in [section 7](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#7-open-questions) [question 3](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open) of the main document.
+**Downside:** no git URL, so nobody can clone the function with their own git client. And it carries git's machinery for a user who never sees it, which is the substance of the objection in [question 3](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open) of the main document.
 
 ### S4. Forgejo or Gitea on cluster
 
@@ -264,7 +262,7 @@ flowchart LR
     direction LR
     S1["fetch-src<br/>(skipped in upload mode)"] --> S2["func-scaffold"] --> S3["generate<br/>(s2i)"] --> S4["build<br/>(buildah)"] --> S5["func-deploy"]
   end
-  STORE[("source store<br/>per [section 4](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#4-part-1-scm-options) outcome")] -->|"clone mode: git clone"| S1
+  STORE[("source store<br/>per section 4 outcome")] -->|"clone mode: git clone"| S1
   BE -->|"upload mode: tar stream"| UP["volume-uploader pod<br/>(transient)"]
   UP -->|untar| V[("build PVC, one per function<br/>source/ and cache/")]
   V -->|"workspace, mounted by every step"| PR
@@ -285,7 +283,7 @@ What it does **not** cost, contrary to a reasonable reading of the template: fun
 ```mermaid
 flowchart LR
   BE["faas-console-plugin<br/>creates one BuildRun per build"] -->|create| B["Build / BuildRun<br/>(Builds for OpenShift operator,<br/>current line 1.9.2)"]
-  STORE[("source store<br/>per [section 4](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#4-part-1-scm-options) outcome")] -->|"git source type: URL + revision<br/>(bundle/local for opaque stores)"| B
+  STORE[("source store<br/>per section 4 outcome")] -->|"git source type: URL + revision<br/>(bundle/local for opaque stores)"| B
   B -->|"executes as a TaskRun on"| TK["OpenShift Pipelines<br/>(hard prerequisite)"]
   TK -->|"push image"| R[("internal registry")]
   BE -->|"func deploy --image=<ref> --build=false<br/>(deploy-only, the image is already built)"| KSVC["Knative/KEDA Service"]
@@ -320,7 +318,7 @@ flowchart LR
 flowchart LR
   BE["faas-console-plugin<br/>ConfigurePAC at connect time"] -->|"writes .tekton/*.yaml<br/>plus a Repository CR"| G[("git provider<br/>GitHub, or the store-as-git")]
   G -->|"webhook: push<br/>(needs a Route and provider token)"| PAC["PipelinesAsCode<br/>(on top of OpenShift Pipelines)"]
-  PAC -->|creates| TK["PipelineRun<br/>runs the repo's .tekton/pipeline.yaml<br/>(func's template, [section 3.1](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#31-how-source-reaches-a-build-and-what-actually-needs-a-git-url))"]
+  PAC -->|creates| TK["PipelineRun<br/>runs the repo's .tekton/pipeline.yaml<br/>(func's template, section 3.1)"]
   G -.->|"fetch-src clones"| TK
   TK -->|"push image"| R[("internal registry")]
   TK -->|deploy| KSVC["Knative/KEDA Service"]

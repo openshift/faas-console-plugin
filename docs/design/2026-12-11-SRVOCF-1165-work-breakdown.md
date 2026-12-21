@@ -10,9 +10,7 @@
 
 ---
 
-This document holds the work enumeration from the main document in full: of the work the decision would require in this repo, in `openshift/functions` and in `openshift/functions-operator`, plus the testing shape. The main document keeps an index of the work items so the P#, G# and O# tags used throughout resolve, and links here for the detail.
-
-References to open questions link to the main document's [open-questions table](2026-12-11-SRVOCF-1165-in-cluster-scm-and-ci-exploration.md#still-open), and work-item tags are the tables below.
+This document holds the work enumeration from the main document in full: of the work the decision would require in this repo, in `openshift/functions` and in `openshift/functions-operator`, plus the testing shape.
 
 ---
 
