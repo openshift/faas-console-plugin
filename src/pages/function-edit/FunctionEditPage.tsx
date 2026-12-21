@@ -248,10 +248,14 @@ function getLanguageFromPath(path: string): Language {
   const extensionMap: Record<string, string> = {
     js: 'javascript',
     jsx: 'javascript',
+    mjs: 'javascript',
+    cjs: 'javascript',
     ts: 'typescript',
     tsx: 'typescript',
     go: 'go',
     py: 'python',
+    java: 'java',
+    properties: 'ini',
     yaml: 'yaml',
     yml: 'yaml',
     json: 'json',
@@ -268,6 +272,7 @@ function getLanguageFromPath(path: string): Language {
   const filenameMap: Record<string, string> = {
     Dockerfile: 'dockerfile',
     Makefile: 'plaintext',
+    mvnw: 'shell',
   };
 
   const filename = path.split('/').pop() ?? '';

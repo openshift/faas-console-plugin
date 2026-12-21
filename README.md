@@ -20,6 +20,7 @@ Built as an [OpenShift Console dynamic plugin](https://github.com/openshift/cons
 | [Architecture](docs/ARCHITECTURE.md) | Layered architecture, dependency rules, and React patterns |
 | [Style Guide](docs/STYLEGUIDE.md) | Code style, naming conventions, commit conventions, CSS rules, and OCP plugin constraints |
 | [Testing](docs/TESTING.md) | TDD approach, test layers, mock strategy, and file conventions |
+| [PDF Transcriber Demo](demo/pdf-transcriber/README.md) | Demo function: upload a PDF, get an AI transcript. [Console walkthrough](demo/pdf-transcriber/STEPS.md) with screenshots |
 
 ### Templates
 
