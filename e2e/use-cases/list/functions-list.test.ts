@@ -57,7 +57,7 @@ test.describe('Functions list', () => {
       const grid = page.getByRole('grid', { name: 'Functions' });
       await expect(grid).toBeVisible({ timeout: 30_000 });
 
-      for (const col of ['Name', 'Namespace', 'Runtime', 'Status', 'URL', 'Replicas', 'Actions']) {
+      for (const col of ['Name', 'Project', 'Runtime', 'Status', 'URL', 'Replicas', 'Actions']) {
         await expect(grid.getByRole('columnheader', { name: col, exact: true })).toBeVisible();
       }
     });

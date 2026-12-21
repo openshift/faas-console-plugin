@@ -45,7 +45,7 @@ test.describe('Create go function', () => {
       await expect(page.locator('#name')).toBeVisible();
       await expect(page.locator('#runtime')).toBeVisible();
       await expect(page.locator('#registry')).toBeVisible();
-      await expect(page.locator('#namespace')).toBeVisible();
+      await expect(page.locator('#project')).toBeVisible();
     });
 
     await test.step('verify submit button is disabled with empty form', async () => {
@@ -65,7 +65,7 @@ test.describe('Create go function', () => {
       await page.locator('#branch').fill(BRANCH);
       await page.locator('#name').fill(FUNC_NAME);
       await page.locator('#runtime').selectOption(RUNTIME);
-      await page.locator('#namespace').fill(NAMESPACE);
+      await page.locator('#project').selectOption(NAMESPACE);
     });
 
     await test.step('verify namespace updates the registry field', async () => {

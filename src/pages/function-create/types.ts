@@ -9,11 +9,6 @@ export interface ResourceEnvVar {
   resourceKey: string;
 }
 
-export interface K8sKeyedResource {
-  name: string;
-  keys: string[];
-}
-
 export interface CreateFunctionFormData {
   owner: string;
   repo: string;
@@ -21,7 +16,7 @@ export interface CreateFunctionFormData {
   name: string;
   runtime: FunctionRuntime;
   registry: string;
-  namespace: string;
+  project: string;
   plainEnvVars: PlainEnvVar[];
   secretEnvVars: ResourceEnvVar[];
   configMapEnvVars: ResourceEnvVar[];

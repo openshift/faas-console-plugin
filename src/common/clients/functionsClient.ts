@@ -6,7 +6,9 @@ import {
   CreateFunctionRequest,
   FileEntry,
   FunctionMetadata,
+  K8sKeyedResource,
   PROXY_BASE,
+  ProjectOptions,
   WorkflowRunRecord,
 } from '../types';
 
@@ -22,6 +24,18 @@ export async function listFunctions(namespace: string): Promise<FunctionMetadata
     : `?namespace=${encodeURIComponent(namespace)}`;
 
   return customFetchJSON(`${PROXY_BASE}/api/v1/func/list${query}`);
+}
+
+export async function getProjects(): Promise<ProjectOptions> {
+  return customFetchJSON(`${PROXY_BASE}/api/v1/projects`);
+}
+
+export async function getSecrets(project: string): Promise<K8sKeyedResource[]> {
+  return customFetchJSON(`${PROXY_BASE}/api/v1/projects/${encodeURIComponent(project)}/secrets`);
+}
+
+export async function getConfigMaps(project: string): Promise<K8sKeyedResource[]> {
+  return customFetchJSON(`${PROXY_BASE}/api/v1/projects/${encodeURIComponent(project)}/configmaps`);
 }
 
 export async function createFunction(data: CreateFunctionRequest): Promise<void> {

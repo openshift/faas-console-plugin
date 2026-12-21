@@ -377,7 +377,7 @@ describe('FunctionsListPage', () => {
         expect(row.querySelector('[data-label="Runtime"]')).toHaveTextContent('—');
       });
 
-      it('hides namespace column in single-namespace view', async () => {
+      it('hides project column in single-project view', async () => {
         listFunctionsStub({ responses: [functionMetadata({ repoName: funcName })] });
         sdkTestDoubles.setWatchFixtures(sdkTestDoubles.funcFixture(funcName));
 
@@ -388,7 +388,7 @@ describe('FunctionsListPage', () => {
         );
 
         expect(await screen.findByText(funcName)).toBeInTheDocument();
-        expect(screen.queryByText('Namespace')).not.toBeInTheDocument();
+        expect(screen.queryByText('Project')).not.toBeInTheDocument();
       });
 
       it('shows tooltip on secondary workflow-run-failure indicator', async () => {

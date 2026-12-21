@@ -72,9 +72,9 @@ function steps(t: (key: string) => string): Step[] {
       ),
     },
     {
-      title: t('Create a namespace and secret'),
+      title: t('Create a project and secret'),
       body: t(
-        'Create or select a project for your function. If it needs credentials such as an API key, create a secret in that namespace so you can reference it as an environment variable.',
+        'Create or select a project for your function. If it needs credentials such as an API key, create a secret in that project so you can reference it as an environment variable.',
       ),
     },
     {

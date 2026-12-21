@@ -1,23 +1,24 @@
 import {
   DocumentTitle,
-  K8sResourceKind,
   ListPageHeader,
-  useK8sWatchResource,
-  WatchK8sResource,
+  useActiveNamespace,
 } from '@openshift-console/dynamic-plugin-sdk';
-import { Alert, PageSection } from '@patternfly/react-core';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { Alert, Bullseye, PageSection, Spinner } from '@patternfly/react-core';
+import { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
+import {
+  createFunction,
+  getConfigMaps,
+  getProjects,
+  getSecrets,
+} from '../../common/clients/functionsClient';
 import { UserAvatar } from '../../common/components/UserAvatar';
 import { AuthContext, AuthProvider } from '../../common/context/AuthProvider';
-import { CreateFunctionForm } from './components/CreateFunctionForm';
-import { CreateFunctionFormData } from './types';
-
-import { createFunction } from '../../common/clients/functionsClient';
-import { EnvVar } from '../../common/types';
-import { K8sKeyedResource, PlainEnvVar, ResourceEnvVar } from './types';
 import { errorMessage } from '../../common/errors';
+import { EnvVar, K8sKeyedResource, ProjectOptions } from '../../common/types';
+import { CreateFunctionForm } from './components/CreateFunctionForm';
+import { CreateFunctionFormData, PlainEnvVar, ResourceEnvVar } from './types';
 
 export default function FunctionCreatePage() {
   return (
@@ -31,14 +32,47 @@ function FunctionCreatePageContent() {
   const { t } = useTranslation('plugin__console-functions-plugin');
   const {
     isSubmitting,
-    error,
+    submitError,
+    projectsError,
+    resourcesError,
     handleSubmit,
     handleCancel,
     isAuthenticated,
     secrets,
     configMaps,
-    onNamespaceChange,
+    resourcesProject,
+    projects,
+    systemProjects,
+    initialProject,
+    onPickProject,
+    projectsLoaded,
   } = useFunctionCreatePage();
+
+  const renderContent = () => {
+    if (!isAuthenticated || projectsError) return null;
+
+    if (!projectsLoaded) {
+      return (
+        <Bullseye>
+          <Spinner aria-label={t('Loading')} size="lg" />
+        </Bullseye>
+      );
+    }
+    return (
+      <CreateFunctionForm
+        secrets={secrets}
+        configMaps={configMaps}
+        resourcesProject={resourcesProject}
+        onSubmit={handleSubmit}
+        onCancel={handleCancel}
+        onPickProject={onPickProject}
+        isSubmitting={isSubmitting}
+        projects={projects}
+        systemProjects={systemProjects}
+        initialProject={initialProject}
+      />
+    );
+  };
 
   return (
     <>
@@ -47,55 +81,64 @@ function FunctionCreatePageContent() {
         <UserAvatar />
       </ListPageHeader>
       <PageSection>
-        {error && (
+        {submitError && (
           <Alert variant="danger" title={t('Error creating function')} isInline>
-            {error}
+            {submitError}
           </Alert>
         )}
-        {isAuthenticated && (
-          <CreateFunctionForm
-            secrets={secrets}
-            configMaps={configMaps}
-            onSubmit={handleSubmit}
-            onCancel={handleCancel}
-            onNamespaceChange={onNamespaceChange}
-            isSubmitting={isSubmitting}
-          />
+        {projectsError && (
+          <Alert variant="danger" title={t('Error loading projects')} isInline>
+            {projectsError}
+          </Alert>
         )}
+        {resourcesError && (
+          <Alert variant="danger" title={t('Error loading Secrets and ConfigMaps')} isInline>
+            {resourcesError}
+          </Alert>
+        )}
+        {renderContent()}
       </PageSection>
     </>
   );
 }
 
-function useFunctionCreatePage(): {
-  secrets: K8sKeyedResource[];
-  configMaps: K8sKeyedResource[];
-  isSubmitting: boolean;
-  isAuthenticated: boolean;
-  error: string | null;
-  handleSubmit: (data: CreateFunctionFormData) => Promise<void>;
-  handleCancel: () => void;
-  onNamespaceChange: (namespace: string) => void;
-} {
+function useFunctionCreatePage() {
   const navigate = useNavigate();
   const isAuthenticated = useContext(AuthContext).isAuthenticated;
-  const [namespace, setNamespace] = useState('');
-  const debouncedNamespace = useDebouncedValue(namespace, 300);
-  const { secrets, configMaps } = useSecretsAndConfigMaps(debouncedNamespace);
+
+  const {
+    projects,
+    systemProjects,
+    loaded: projectsLoaded,
+    error: projectsError,
+  } = useProjectOptions();
+
+  const [activeNamespace] = useActiveNamespace();
+  const initialProject = resolveInitialProject(projects, systemProjects, activeNamespace);
+
+  // null until the user picks a project; until then the field shows the prefill.
+  const [pickedProject, setPickedProject] = useState<string | null>(null);
+
+  const {
+    project: resourcesProject,
+    secrets,
+    configMaps,
+    error: resourcesError,
+  } = useSecretsAndConfigMaps(pickedProject ?? initialProject);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSubmit = async (data: CreateFunctionFormData) => {
     setIsSubmitting(true);
-    setError(null);
+    setSubmitError(null);
 
     try {
       await createFunction({
         name: data.name,
         runtime: data.runtime,
         registry: data.registry,
-        namespace: data.namespace,
+        namespace: data.project,
         branch: data.branch,
         owner: data.owner,
         repo: data.repo,
@@ -104,7 +147,7 @@ function useFunctionCreatePage(): {
 
       navigate('/faas');
     } catch (err) {
-      setError(errorMessage(err));
+      setSubmitError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -116,14 +159,38 @@ function useFunctionCreatePage(): {
 
   return {
     isSubmitting,
-    error,
+    submitError,
+    projectsError,
+    resourcesError,
     handleSubmit,
     handleCancel,
+    onPickProject: setPickedProject,
     isAuthenticated,
     secrets,
     configMaps,
-    onNamespaceChange: setNamespace,
+    resourcesProject,
+    projects,
+    systemProjects,
+    initialProject,
+    projectsLoaded,
   };
+}
+
+// The console's active namespace is suggested when it is one of the user's projects, but a
+// system project is never suggested. A user with a single project gets that one.
+function resolveInitialProject(
+  projects: string[],
+  systemProjects: string[],
+  activeNamespace: string,
+): string {
+  if (
+    activeNamespace &&
+    projects.includes(activeNamespace) &&
+    !systemProjects.includes(activeNamespace)
+  )
+    return activeNamespace;
+  if (projects.length === 1) return projects[0];
+  return '';
 }
 
 function toEnvVars(
@@ -163,42 +230,62 @@ function toEnvVars(
   return result.length > 0 ? result : undefined;
 }
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
+// The projects the user can deploy into, as reported by the backend.
+function useProjectOptions() {
+  const [options, setOptions] = useState<ProjectOptions>({ projects: [], systemProjects: [] });
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
+    (async () => {
+      try {
+        setOptions(await getProjects());
+      } catch (err) {
+        setError(errorMessage(err));
+      } finally {
+        setLoaded(true);
+      }
+    })();
+  }, []);
 
-  return debounced;
+  return { ...options, loaded, error };
 }
 
-function useSecretsAndConfigMaps(namespace?: string): {
+interface ProjectResources {
+  project: string;
   secrets: K8sKeyedResource[];
   configMaps: K8sKeyedResource[];
-} {
-  const secretConfig = useMemo(() => newDataWatchConfig('Secret', namespace), [namespace]);
-  const configMapConfig = useMemo(() => newDataWatchConfig('ConfigMap', namespace), [namespace]);
-
-  const [rawSecrets] = useK8sWatchResource<K8sResourceKind[]>(secretConfig);
-  const [rawConfigMaps] = useK8sWatchResource<K8sResourceKind[]>(configMapConfig);
-
-  const secrets = useMemo(() => toKeyedResources(rawSecrets), [rawSecrets]);
-  const configMaps = useMemo(() => toKeyedResources(rawConfigMaps), [rawConfigMaps]);
-
-  return { secrets, configMaps };
+  error?: string;
 }
 
-function newDataWatchConfig(kind: string, namespace?: string): WatchK8sResource | null {
-  return namespace ? { groupVersionKind: { version: 'v1', kind }, namespace, isList: true } : null;
-}
+// The Secrets and ConfigMaps of project. The returned project says which project the lists
+// belong to; it is empty until the current project has answered.
+function useSecretsAndConfigMaps(project: string) {
+  const [result, setResult] = useState<ProjectResources>();
 
-function toKeyedResources(resources: K8sResourceKind[]): K8sKeyedResource[] {
-  return (resources ?? [])
-    .filter((r) => r.metadata?.name)
-    .map((r) => ({
-      name: r.metadata!.name!,
-      keys: r.data ? Object.keys(r.data) : [],
-    }));
+  useEffect(() => {
+    if (!project) return;
+    // The user can pick another project before the answer arrives, so a slow answer for an
+    // earlier project must not land after the answer for the current one.
+    let stale = false;
+
+    (async () => {
+      try {
+        const [secrets, configMaps] = await Promise.all([
+          getSecrets(project),
+          getConfigMaps(project),
+        ]);
+        if (!stale) setResult({ project, secrets, configMaps });
+      } catch (err) {
+        if (!stale) setResult({ project, secrets: [], configMaps: [], error: errorMessage(err) });
+      }
+    })();
+
+    return () => {
+      stale = true;
+    };
+  }, [project]);
+
+  if (result?.project !== project) return { project: '', secrets: [], configMaps: [] };
+  return result;
 }

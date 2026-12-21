@@ -30,7 +30,7 @@ export function FunctionTable({
 
   const columns = [
     t('Name'),
-    ...(showNamespace ? [t('Namespace')] : []),
+    ...(showNamespace ? [t('Project')] : []),
     t('Runtime'),
     t('Status'),
     t('URL'),
@@ -52,7 +52,7 @@ export function FunctionTable({
           <Tr key={functionKey(fn)}>
             <Td dataLabel={t('Name')}>{fn.name || fn.repoName}</Td>
             {showNamespace && (
-              <Td dataLabel={t('Namespace')}>
+              <Td dataLabel={t('Project')}>
                 <TextOrDash value={fn.namespace} />
               </Td>
             )}
