@@ -18,10 +18,10 @@ import {
  * Test doubles for this function are in src/common/testing/functionsClientStub.ts
  *
  */
-export async function listFunctions(namespace: string): Promise<FunctionMetadata[]> {
-  const query = isAllNamespacesKey(namespace)
+export async function listFunctions(project: string): Promise<FunctionMetadata[]> {
+  const query = isAllNamespacesKey(project)
     ? '?all=true'
-    : `?namespace=${encodeURIComponent(namespace)}`;
+    : `?namespace=${encodeURIComponent(project)}`;
 
   return customFetchJSON(`${PROXY_BASE}/api/v1/func/list${query}`);
 }

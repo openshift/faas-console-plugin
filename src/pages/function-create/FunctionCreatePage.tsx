@@ -113,8 +113,8 @@ function useFunctionCreatePage() {
     error: projectsError,
   } = useProjectOptions();
 
-  const [activeNamespace] = useActiveNamespace();
-  const initialProject = resolveInitialProject(projects, systemProjects, activeNamespace);
+  const [activeProject] = useActiveNamespace();
+  const initialProject = resolveInitialProject(projects, systemProjects, activeProject);
 
   // null until the user picks a project; until then the field shows the prefill.
   const [pickedProject, setPickedProject] = useState<string | null>(null);
@@ -176,19 +176,15 @@ function useFunctionCreatePage() {
   };
 }
 
-// The console's active namespace is suggested when it is one of the user's projects, but a
+// The console's active project is suggested when it is one of the user's projects, but a
 // system project is never suggested. A user with a single project gets that one.
 function resolveInitialProject(
   projects: string[],
   systemProjects: string[],
-  activeNamespace: string,
+  activeProject: string,
 ): string {
-  if (
-    activeNamespace &&
-    projects.includes(activeNamespace) &&
-    !systemProjects.includes(activeNamespace)
-  )
-    return activeNamespace;
+  if (activeProject && projects.includes(activeProject) && !systemProjects.includes(activeProject))
+    return activeProject;
   if (projects.length === 1) return projects[0];
   return '';
 }

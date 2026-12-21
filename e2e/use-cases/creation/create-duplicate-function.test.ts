@@ -1,11 +1,11 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToCreatePage } from '../../helpers/navigation';
-import { ensureNamespace } from '../../helpers/cluster';
+import { ensureProject } from '../../helpers/cluster';
 import { E2E_USER } from '../../helpers/constants';
 import { deleteRepoOnFakeGithub, seedRepo } from '../../helpers/fakegithub';
 
 const FUNC_NAME = 'duplicate-test-func';
-const NAMESPACE = 'create-test';
+const PROJECT = 'create-test';
 const BRANCH = 'main';
 
 test.describe('Create duplicate function', () => {
@@ -24,8 +24,8 @@ test.describe('Create duplicate function', () => {
   });
 
   test('user sees an error when the function name already exists', async ({ page }) => {
-    await test.step('ensure namespace exists', async () => {
-      await ensureNamespace(page, NAMESPACE);
+    await test.step('ensure project exists', async () => {
+      await ensureProject(page, PROJECT);
     });
 
     await test.step('navigate to the create page and fill the form', async () => {
@@ -38,7 +38,7 @@ test.describe('Create duplicate function', () => {
 
       await page.locator('#runtime').selectOption('go');
 
-      await page.locator('#project').selectOption(NAMESPACE);
+      await page.locator('#project').selectOption(PROJECT);
     });
 
     await test.step('submit and verify error is displayed', async () => {

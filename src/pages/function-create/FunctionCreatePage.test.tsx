@@ -34,7 +34,7 @@ vi.mock('@openshift-console/dynamic-plugin-sdk', () => ({
       {children}
     </>
   ),
-  useActiveNamespace: sdkTestDoubles.useActiveNamespaceStub,
+  useActiveNamespace: sdkTestDoubles.useActiveProjectStub,
 }));
 
 vi.mock('react-router', async (importOriginal) => ({
@@ -344,9 +344,9 @@ describe('FunctionCreatePage', () => {
       });
     });
 
-    describe('console active namespace', () => {
-      it('pre-selects the active namespace when it is one of the user projects', async () => {
-        sdkTestDoubles.setActiveNamespace('team-b');
+    describe('console active project', () => {
+      it('pre-selects the active project when it is one of the user projects', async () => {
+        sdkTestDoubles.setActiveProject('team-b');
         withProjects('team-a', 'team-b');
 
         await renderPage();
@@ -356,7 +356,7 @@ describe('FunctionCreatePage', () => {
       });
 
       it('does not pre-select a system project', async () => {
-        sdkTestDoubles.setActiveNamespace('default');
+        sdkTestDoubles.setActiveProject('default');
         getProjectsStub({ projects: ['default', 'team-a'], systemProjects: ['default'] });
 
         await renderPage();
@@ -364,8 +364,8 @@ describe('FunctionCreatePage', () => {
         expect(screen.getByRole('combobox', { name: /Project/ })).toHaveValue('');
       });
 
-      it('leaves the field empty when the active namespace is not one of the user projects', async () => {
-        sdkTestDoubles.setActiveNamespace('someone-elses');
+      it('leaves the field empty when the active project is not one of the user projects', async () => {
+        sdkTestDoubles.setActiveProject('someone-elses');
         withProjects('team-a', 'team-b');
 
         await renderPage();

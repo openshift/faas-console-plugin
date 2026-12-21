@@ -43,12 +43,12 @@ export interface SeedFile {
 
 // nodeFunctionFiles returns the standard func.yaml + handler seed for a Node
 // function, shared by every test that seeds a basic function repo.
-export function nodeFunctionFiles(name: string, namespace: string): SeedFile[] {
+export function nodeFunctionFiles(name: string, project: string): SeedFile[] {
   return [
     {
       path: 'func.yaml',
       mode: '100644',
-      content: `name: ${name}\nruntime: node\nnamespace: ${namespace}\n`,
+      content: `name: ${name}\nruntime: node\nnamespace: ${project}\n`,
     },
     {
       path: 'index.js',

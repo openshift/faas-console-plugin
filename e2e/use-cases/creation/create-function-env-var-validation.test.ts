@@ -1,14 +1,14 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToCreatePage } from '../../helpers/navigation';
-import { ensureNamespace } from '../../helpers/cluster';
+import { ensureProject } from '../../helpers/cluster';
 
-const NAMESPACE = 'create-test';
+const PROJECT = 'create-test';
 const BRANCH = 'main';
 
 test.describe('Env var validation on create form', () => {
   test('user sees validation errors for invalid env var entries', async ({ page }) => {
-    await test.step('ensure namespace', async () => {
-      await ensureNamespace(page, NAMESPACE);
+    await test.step('ensure project', async () => {
+      await ensureProject(page, PROJECT);
     });
 
     await test.step('navigate to the create page and fill required fields', async () => {
@@ -18,7 +18,7 @@ test.describe('Env var validation on create form', () => {
       await page.locator('#repo').fill('env-test-func');
       await page.locator('#branch').fill(BRANCH);
       await page.locator('#name').fill('env-test-func');
-      await page.locator('#project').selectOption(NAMESPACE);
+      await page.locator('#project').selectOption(PROJECT);
     });
 
     await test.step('verify submit is enabled before adding env vars', async () => {

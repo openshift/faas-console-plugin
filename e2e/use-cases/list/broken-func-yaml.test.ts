@@ -46,7 +46,7 @@ test.describe('Broken func.yaml', () => {
       await expect(row.locator('td').first()).toHaveText(BROKEN_REPO);
     });
 
-    await test.step('verify namespace and runtime show placeholder values', async () => {
+    await test.step('verify project and runtime show placeholder values', async () => {
       const grid = page.getByRole('grid', { name: 'Functions' });
       const row = grid.locator(`tbody tr:has(td:text-is("${BROKEN_REPO}"))`);
       // Project and runtime both show an em dash via TextOrDash when empty

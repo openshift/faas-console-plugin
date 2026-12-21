@@ -46,7 +46,7 @@ describe('CreateFunctionForm', () => {
     secrets: emptySecrets,
     configMaps: emptyConfigMaps,
     resourcesProject: '',
-    projects: ['default', 'demo', 'mine', 'my-ns', 'ns-a', 'ns-b'],
+    projects: ['default', 'demo', 'mine', 'my-project', 'project-a', 'project-b'],
     systemProjects: [] as string[],
     initialProject: '',
     onPickProject: vi.fn(),
@@ -138,10 +138,10 @@ describe('CreateFunctionForm', () => {
 
     renderForm();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'my-ns');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'my-project');
 
     expect(screen.getByRole('textbox', { name: /Registry/ })).toHaveValue(
-      'image-registry.openshift-image-registry.svc:5000/my-ns',
+      'image-registry.openshift-image-registry.svc:5000/my-project',
     );
   });
 
@@ -337,29 +337,29 @@ describe('CreateFunctionForm', () => {
 
   it('offers the secrets only when they belong to the project in the field', async () => {
     const user = userEvent.setup();
-    const secrets: K8sKeyedResource[] = [{ name: 'ns-a-secret', keys: ['key1'] }];
+    const secrets: K8sKeyedResource[] = [{ name: 'project-a-secret', keys: ['key1'] }];
 
     const { rerender } = renderForm({
       secrets,
-      resourcesProject: 'ns-a',
-      initialProject: 'ns-b',
+      resourcesProject: 'project-a',
+      initialProject: 'project-b',
     });
     await user.click(screen.getByRole('button', { name: /Add environment variable/ }));
 
-    expect(screen.queryByRole('option', { name: 'ns-a-secret' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'project-a-secret' })).not.toBeInTheDocument();
 
     rerender(
       <AuthContext.Provider value={authContext}>
         <CreateFunctionForm
           {...defaultProps}
           secrets={secrets}
-          resourcesProject="ns-b"
-          initialProject="ns-b"
+          resourcesProject="project-b"
+          initialProject="project-b"
         />
       </AuthContext.Provider>,
     );
 
-    expect(screen.getByRole('option', { name: 'ns-a-secret' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'project-a-secret' })).toBeInTheDocument();
   });
 
   it('disables Create button when env var name starts with a digit', async () => {
@@ -527,9 +527,9 @@ describe('CreateFunctionForm', () => {
     const user = userEvent.setup();
 
     const secrets: K8sKeyedResource[] = [{ name: 'my-secret', keys: ['key1'] }];
-    const { container } = renderForm({ secrets, resourcesProject: 'ns-a' });
+    const { container } = renderForm({ secrets, resourcesProject: 'project-a' });
 
-    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'ns-a');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'project-a');
 
     await user.click(screen.getByRole('button', { name: /Add environment variable/ }));
 
@@ -545,7 +545,7 @@ describe('CreateFunctionForm', () => {
 
     expect(secretResourceSelect.value).toBe('my-secret');
 
-    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'ns-b');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Project/ }), 'project-b');
 
     expect(secretResourceSelect.value).toBe('');
   });

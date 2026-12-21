@@ -41,11 +41,11 @@ export function listFunctionsStub(
       const all = url.searchParams.get('all');
       if (all === 'true') return HttpResponse.json(responses);
 
-      const namespace = url.searchParams.get('namespace');
-      if (!namespace)
+      const project = url.searchParams.get('namespace');
+      if (!project)
         return HttpResponse.json({ message: 'namespace can not be empty' }, { status: 400 });
 
-      return HttpResponse.json(responses?.filter((item) => item.namespace === namespace));
+      return HttpResponse.json(responses?.filter((item) => item.namespace === project));
     }),
   );
 }

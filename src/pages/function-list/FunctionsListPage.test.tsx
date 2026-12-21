@@ -46,8 +46,8 @@ vi.mock('@openshift-console/dynamic-plugin-sdk', () => ({
   StatusIconAndText: ({ title }: { title: string }) => <span>Warning: {title}</span>,
   useDeleteModal: sdkTestDoubles.useDeleteModalStub,
   useK8sWatchResource: sdkTestDoubles.useK8sWatchResourceStub,
-  useActiveNamespace: sdkTestDoubles.useActiveNamespaceStub,
-  isAllNamespacesKey: sdkTestDoubles.isAllNamespaceKeyFake,
+  useActiveNamespace: sdkTestDoubles.useActiveProjectStub,
+  isAllNamespacesKey: sdkTestDoubles.isAllProjectsKeyFake,
 }));
 
 describe('FunctionsListPage', () => {
@@ -346,7 +346,7 @@ describe('FunctionsListPage', () => {
             functionMetadata({
               repoName: 'my-repo',
               name: funcName,
-              namespace: 'demo',
+              project: 'demo',
               runtime: 'node',
             }),
           ],
@@ -510,7 +510,7 @@ describe('FunctionsListPage', () => {
             functionMetadata({
               repoName: 'orphan-func',
               name: 'orphan-func',
-              namespace: 'demo',
+              project: 'demo',
               runtime: 'node',
             }),
           ],
@@ -647,20 +647,34 @@ describe('FunctionsListPage', () => {
         expect(screen.getByText('2')).toBeInTheDocument();
       });
 
-      it('does not match deployments from a different namespace', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+      it('does not match deployments from a different project', async () => {
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
-            functionMetadata({ repoName: 'shared-func', name: 'shared-func', namespace: 'ns-a' }),
-            functionMetadata({ repoName: 'shared-func', name: 'shared-func', namespace: 'ns-b' }),
+            functionMetadata({
+              repoName: 'shared-func',
+              name: 'shared-func',
+              project: 'project-a',
+            }),
+            functionMetadata({
+              repoName: 'shared-func',
+              name: 'shared-func',
+              project: 'project-b',
+            }),
           ],
         });
         const sharedRevision = 'shared-func-00001';
-        const ksvcA = sdkTestDoubles.ksvcFixture('shared-func', 'True', 'ns-a');
+        const ksvcA = sdkTestDoubles.ksvcFixture('shared-func', 'True', 'project-a');
         ksvcA.status!.latestReadyRevisionName = sharedRevision;
-        const ksvcB = sdkTestDoubles.ksvcFixture('shared-func', 'True', 'ns-b');
+        const ksvcB = sdkTestDoubles.ksvcFixture('shared-func', 'True', 'project-b');
         ksvcB.status!.latestReadyRevisionName = sharedRevision;
-        const depB = sdkTestDoubles.deploymentFixture('shared-func', 1, 1, 'ns-b', sharedRevision);
+        const depB = sdkTestDoubles.deploymentFixture(
+          'shared-func',
+          1,
+          1,
+          'project-b',
+          sharedRevision,
+        );
         sdkTestDoubles.setWatchFixtures({ knSvcs: [ksvcA, ksvcB], deps: [depB] });
 
         render(
@@ -671,16 +685,16 @@ describe('FunctionsListPage', () => {
 
         expect(await screen.findAllByText('shared-func')).toHaveLength(2);
         const rows = screen.getAllByText('shared-func').map((el) => el.closest('tr')!);
-        const rowA = rows.find((r) => r.textContent?.includes('ns-a'))!;
-        const rowB = rows.find((r) => r.textContent?.includes('ns-b'))!;
+        const rowA = rows.find((r) => r.textContent?.includes('project-a'))!;
+        const rowB = rows.find((r) => r.textContent?.includes('project-b'))!;
         expect(rowA).toHaveTextContent('Info: Deploying');
         expect(rowB).toHaveTextContent('Success: Running');
       });
 
       it('creates a cluster-only entry for a ksvc without a metadata entry', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
-          responses: [functionMetadata({ repoName: 'hello', name: 'hello', namespace: 'dev' })],
+          responses: [functionMetadata({ repoName: 'hello', name: 'hello', project: 'dev' })],
         });
         // The watch returns a ksvc in prod that shares the same function name
         // but has no metadata entry (e.g. deployed via CLI while the page was open).
@@ -942,7 +956,7 @@ describe('FunctionsListPage', () => {
       });
 
       it('shows Error primary with build-failed secondary for a repo-level error with a failed build', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
             {
@@ -982,7 +996,7 @@ describe('FunctionsListPage', () => {
       });
 
       it('shows Error and falls back to repo name for broken func.yaml', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
             {
@@ -1006,11 +1020,11 @@ describe('FunctionsListPage', () => {
         expect(screen.getByText('Error: Error')).toBeInTheDocument();
       });
 
-      it('renders both rows when a broken repo owner matches a healthy function namespace', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+      it('renders both rows when a broken repo owner matches a healthy function project', async () => {
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
-            functionMetadata({ repoName: 'my-func', name: 'my-func', namespace: 'alice' }),
+            functionMetadata({ repoName: 'my-func', name: 'my-func', project: 'alice' }),
             {
               owner: 'alice',
               repoName: 'my-func',
@@ -1040,7 +1054,7 @@ describe('FunctionsListPage', () => {
       });
 
       it('renders a single row when a repo error leaves the func.yaml name intact', async () => {
-        // The backend reports a namespace error (SRVOCF-1092) on a function
+        // The backend reports a project error (SRVOCF-1092) on a function
         // whose func.yaml parsed fine, so the entry keeps its name and still
         // has to match its cluster counterpart instead of duplicating it.
         listFunctionsStub({
@@ -1066,7 +1080,7 @@ describe('FunctionsListPage', () => {
       });
 
       it('shows Error with tooltip containing the error message', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
             {
@@ -1092,7 +1106,7 @@ describe('FunctionsListPage', () => {
       });
 
       it('shows Error primary with build-in-progress secondary for broken func.yaml with active build', async () => {
-        sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+        sdkTestDoubles.setActiveProject('#ALL_NS#');
         listFunctionsStub({
           responses: [
             {
@@ -1383,13 +1397,13 @@ describe('FunctionsListPage', () => {
       const salesFuncRepoItem = functionMetadata({
         repoName: 'sales-aggregator',
         name: 'sales-aggregator',
-        namespace: 'demo',
+        project: 'demo',
         runtime: 'go',
       });
       const transcribeFuncRepoItem = functionMetadata({
         repoName: 'transcriber',
         name: 'transcriber',
-        namespace: 'demo',
+        project: 'demo',
         runtime: 'go',
       });
 
@@ -1542,18 +1556,18 @@ describe('FunctionsListPage', () => {
     });
   });
 
-  describe('Namespace scoping', () => {
-    const devNamespace = 'dev';
-    const prodNamespace = 'prod';
+  describe('Project scoping', () => {
+    const devProject = 'dev';
+    const prodProject = 'prod';
     const salesFuncName = 'sales-aggregator';
     const transcriberFuncName = 'transcriber';
 
     beforeEach(() => {
-      const func1Ksvc = sdkTestDoubles.ksvcFixture(salesFuncName, 'True', devNamespace);
-      const func1Depl = sdkTestDoubles.deploymentFixture(salesFuncName, 1, 1, devNamespace);
+      const func1Ksvc = sdkTestDoubles.ksvcFixture(salesFuncName, 'True', devProject);
+      const func1Depl = sdkTestDoubles.deploymentFixture(salesFuncName, 1, 1, devProject);
 
-      const func2Ksvc = sdkTestDoubles.ksvcFixture(transcriberFuncName, 'True', prodNamespace);
-      const func2Depl = sdkTestDoubles.deploymentFixture(transcriberFuncName, 2, 2, prodNamespace);
+      const func2Ksvc = sdkTestDoubles.ksvcFixture(transcriberFuncName, 'True', prodProject);
+      const func2Depl = sdkTestDoubles.deploymentFixture(transcriberFuncName, 2, 2, prodProject);
 
       sdkTestDoubles.setWatchFixtures({
         knSvcs: [func1Ksvc, func2Ksvc],
@@ -1562,14 +1576,14 @@ describe('FunctionsListPage', () => {
 
       listFunctionsStub({
         responses: [
-          clusterFunctionMetadata(salesFuncName, devNamespace),
-          clusterFunctionMetadata(transcriberFuncName, prodNamespace),
+          clusterFunctionMetadata(salesFuncName, devProject),
+          clusterFunctionMetadata(transcriberFuncName, prodProject),
         ],
       });
     });
 
-    it('shows function from active "dev" namespace and ignores function from "prod" namespace', async () => {
-      sdkTestDoubles.setActiveNamespace(devNamespace);
+    it('shows function from active "dev" project and ignores function from "prod" project', async () => {
+      sdkTestDoubles.setActiveProject(devProject);
 
       render(
         <MemoryRouter>
@@ -1580,15 +1594,15 @@ describe('FunctionsListPage', () => {
       expect(await screen.findByText(salesFuncName)).toBeInTheDocument();
       expect(screen.getByText(1)).toBeInTheDocument();
 
-      expect(screen.queryByText(devNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(devProject)).not.toBeInTheDocument();
       expect(screen.queryByText(transcriberFuncName)).not.toBeInTheDocument();
-      expect(screen.queryByText(prodNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(prodProject)).not.toBeInTheDocument();
 
       expect(screen.getAllByText('Success: Running')).toHaveLength(1);
     });
 
-    it('shows cluster functions from all namespaces when all namespaces are active', async () => {
-      sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+    it('shows cluster functions from all projects when all projects are active', async () => {
+      sdkTestDoubles.setActiveProject('#ALL_NS#');
 
       render(
         <MemoryRouter>
@@ -1597,18 +1611,18 @@ describe('FunctionsListPage', () => {
       );
 
       expect(await screen.findByText(salesFuncName)).toBeInTheDocument();
-      expect(screen.getByText(devNamespace)).toBeInTheDocument();
+      expect(screen.getByText(devProject)).toBeInTheDocument();
       expect(screen.getByText(1)).toBeInTheDocument();
 
       expect(screen.queryByText(transcriberFuncName)).toBeInTheDocument();
-      expect(screen.queryByText(prodNamespace)).toBeInTheDocument();
+      expect(screen.queryByText(prodProject)).toBeInTheDocument();
       expect(screen.getByText(2)).toBeInTheDocument();
 
       expect(screen.getAllByText('Success: Running')).toHaveLength(2);
     });
 
-    it('missing namespace shows an error', async () => {
-      sdkTestDoubles.setActiveNamespace('');
+    it('missing project shows an error', async () => {
+      sdkTestDoubles.setActiveProject('');
 
       render(
         <MemoryRouter>
@@ -1621,8 +1635,8 @@ describe('FunctionsListPage', () => {
       expect(screen.queryByText(transcriberFuncName)).not.toBeInTheDocument();
     });
 
-    it('shows spinner during load after namespace switch, hiding stale rows', async () => {
-      sdkTestDoubles.setActiveNamespace(devNamespace);
+    it('shows spinner during load after project switch, hiding stale rows', async () => {
+      sdkTestDoubles.setActiveProject(devProject);
 
       render(
         <MemoryRouter>
@@ -1634,13 +1648,13 @@ describe('FunctionsListPage', () => {
 
       let continueWithRequest = () => {};
       listFunctionsStub({
-        responses: [clusterFunctionMetadata(transcriberFuncName, prodNamespace)],
+        responses: [clusterFunctionMetadata(transcriberFuncName, prodProject)],
         wait: new Promise<void>((r) => {
           continueWithRequest = r;
         }),
       });
 
-      act(() => sdkTestDoubles.setActiveNamespace(prodNamespace));
+      act(() => sdkTestDoubles.setActiveProject(prodProject));
 
       expect(screen.getByRole('progressbar')).toBeInTheDocument();
       expect(screen.queryByText(salesFuncName)).not.toBeInTheDocument();
@@ -1649,8 +1663,8 @@ describe('FunctionsListPage', () => {
       expect(await screen.findByText(transcriberFuncName)).toBeInTheDocument();
     });
 
-    it('re-fetches function when namespace changes from "dev" to "prod"', async () => {
-      sdkTestDoubles.setActiveNamespace(devNamespace);
+    it('re-fetches function when project changes from "dev" to "prod"', async () => {
+      sdkTestDoubles.setActiveProject(devProject);
 
       render(
         <MemoryRouter>
@@ -1660,19 +1674,19 @@ describe('FunctionsListPage', () => {
 
       expect(await screen.findByText(salesFuncName)).toBeInTheDocument();
       expect(screen.getByText(1)).toBeInTheDocument();
-      expect(screen.queryByText(devNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(devProject)).not.toBeInTheDocument();
       expect(screen.queryByText(transcriberFuncName)).not.toBeInTheDocument();
-      expect(screen.queryByText(prodNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(prodProject)).not.toBeInTheDocument();
       expect(screen.getAllByText('Success: Running')).toHaveLength(1);
 
       // triggers re-render + re-fetch
-      act(() => sdkTestDoubles.setActiveNamespace(prodNamespace));
+      act(() => sdkTestDoubles.setActiveProject(prodProject));
 
       expect(await screen.findByText(transcriberFuncName)).toBeInTheDocument();
       expect(screen.getByText(2)).toBeInTheDocument();
-      expect(screen.queryByText(prodNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(prodProject)).not.toBeInTheDocument();
       expect(screen.queryByText(salesFuncName)).not.toBeInTheDocument();
-      expect(screen.queryByText(devNamespace)).not.toBeInTheDocument();
+      expect(screen.queryByText(devProject)).not.toBeInTheDocument();
       expect(screen.getAllByText('Success: Running')).toHaveLength(1);
     });
   });
@@ -1685,7 +1699,7 @@ describe('FunctionsListPage', () => {
 // Test data factories ---------------------------------------------------------
 function clusterFunctionMetadata(
   name: string,
-  namespace = 'demo',
+  project = 'demo',
   runtime = 'node',
 ): FunctionMetadata {
   return {
@@ -1694,7 +1708,7 @@ function clusterFunctionMetadata(
     repoURL: '',
     defaultBranch: 'main',
     name,
-    namespace,
+    namespace: project,
     runtime,
     source: 'cluster',
   };

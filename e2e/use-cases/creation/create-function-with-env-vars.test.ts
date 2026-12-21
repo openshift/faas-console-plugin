@@ -1,13 +1,13 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToCreatePage } from '../../helpers/navigation';
-import { ensureConfigMap, ensureNamespace, ensureSecret } from '../../helpers/cluster';
+import { ensureConfigMap, ensureProject, ensureSecret } from '../../helpers/cluster';
 import { fakeGithubUrl } from '../../helpers/fakegithub';
 
 const FUNC_NAME = 'env-var-func';
-const NAMESPACE = 'env-var-test';
+const PROJECT = 'env-var-test';
 const BRANCH = 'main';
-// A namespace that exists on every cluster and holds none of the Secrets or ConfigMaps below.
-const OTHER_NAMESPACE = 'default';
+// A project that exists on every cluster and holds none of the Secrets or ConfigMaps below.
+const OTHER_PROJECT = 'default';
 
 const SECRET_NAME = 'my-db-secret';
 const SECRET_KEY = 'DB_PASSWORD';
@@ -21,11 +21,11 @@ test.describe('Create function with environment variables', () => {
   test('user creates a function with plain, Secret, and ConfigMap env vars', async ({ page }) => {
     test.setTimeout(600_000);
 
-    await test.step('ensure namespace with Secret and ConfigMap', async () => {
-      await ensureNamespace(page, NAMESPACE);
-      await ensureSecret(page, NAMESPACE, SECRET_NAME, { [SECRET_KEY]: 's3cret' });
-      await ensureSecret(page, NAMESPACE, SECRET2_NAME, { [SECRET2_KEY]: 'tok3n' });
-      await ensureConfigMap(page, NAMESPACE, CONFIGMAP_NAME, { [CONFIGMAP_KEY]: 'production' });
+    await test.step('ensure project with Secret and ConfigMap', async () => {
+      await ensureProject(page, PROJECT);
+      await ensureSecret(page, PROJECT, SECRET_NAME, { [SECRET_KEY]: 's3cret' });
+      await ensureSecret(page, PROJECT, SECRET2_NAME, { [SECRET2_KEY]: 'tok3n' });
+      await ensureConfigMap(page, PROJECT, CONFIGMAP_NAME, { [CONFIGMAP_KEY]: 'production' });
     });
 
     await test.step('navigate to the create page', async () => {
@@ -34,7 +34,7 @@ test.describe('Create function with environment variables', () => {
     });
 
     await test.step('fill in function details without project', async () => {
-      // The field may be prefilled from the console's active namespace; this flow needs it empty.
+      // The field may be prefilled from the console's active project; this flow needs it empty.
       await page.locator('#project').selectOption('');
       await page.locator('#repo').fill(FUNC_NAME);
       await page.locator('#branch').fill(BRANCH);
@@ -50,8 +50,8 @@ test.describe('Create function with environment variables', () => {
       await expect(page.locator('#configmap-resource-0')).toBeDisabled();
     });
 
-    await test.step('pick namespace and verify resource dropdowns become enabled', async () => {
-      await page.locator('#project').selectOption(NAMESPACE);
+    await test.step('pick project and verify resource dropdowns become enabled', async () => {
+      await page.locator('#project').selectOption(PROJECT);
 
       await expect(page.locator('#secret-resource-0')).toBeEnabled({ timeout: 10_000 });
       await expect(page.locator('#configmap-resource-0')).toBeEnabled({ timeout: 10_000 });
@@ -111,13 +111,13 @@ test.describe('Create function with environment variables', () => {
       await secretKey.selectOption(SECRET_KEY);
     });
 
-    await test.step('namespace change resets resource selections', async () => {
+    await test.step('project change resets resource selections', async () => {
       await expect(page.locator('#secret-resource-0')).toHaveValue(SECRET_NAME);
       await expect(page.locator('#secret-key-0')).toHaveValue(SECRET_KEY);
       await expect(page.locator('#configmap-resource-0')).toHaveValue(CONFIGMAP_NAME);
       await expect(page.locator('#configmap-key-0')).toHaveValue(CONFIGMAP_KEY);
 
-      await page.locator('#project').selectOption(OTHER_NAMESPACE);
+      await page.locator('#project').selectOption(OTHER_PROJECT);
 
       await expect(page.locator('#secret-resource-0')).toHaveValue('');
       await expect(page.locator('#secret-key-0')).toHaveValue('');
@@ -126,7 +126,7 @@ test.describe('Create function with environment variables', () => {
       await expect(page.locator('#configmap-key-0')).toHaveValue('');
       await expect(page.locator('#configmap-key-0')).toBeDisabled();
 
-      await page.locator('#project').selectOption(NAMESPACE);
+      await page.locator('#project').selectOption(PROJECT);
       await expect(
         page.locator('#secret-resource-0').locator(`option[value="${SECRET_NAME}"]`),
       ).toBeAttached({ timeout: 30_000 });

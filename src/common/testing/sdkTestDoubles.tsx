@@ -11,7 +11,7 @@ export { HttpError };
 // START: global helpers -------------------------------------------------------
 export function reset() {
   setWatchFixtures({});
-  setActiveNamespace('demo');
+  setActiveProject('demo');
 }
 // END: global helpers ---------------------------------------------------------
 
@@ -90,8 +90,8 @@ export function funcFixture(name: string): Partial<WatchFixtures> {
 export function ksvcFixture(
   name: string,
   readyStatus: string,
-  namespace = 'demo',
-  url = `https://${name}-${namespace}.apps.example.com`,
+  project = 'demo',
+  url = `https://${name}-${project}.apps.example.com`,
   revision = `${name}-00001`,
 ): K8sResourceKind {
   return {
@@ -99,7 +99,7 @@ export function ksvcFixture(
     kind: 'Service',
     metadata: {
       name,
-      namespace,
+      namespace: project,
       labels: { [FUNCTION_NAME_LABEL]: name },
     },
     status: {
@@ -114,7 +114,7 @@ export function deploymentFixture(
   name: string,
   specReplicas: number,
   readyReplicas: number,
-  namespace = 'demo',
+  project = 'demo',
   revision = `${name}-00001`,
 ): K8sResourceKind {
   return {
@@ -122,7 +122,7 @@ export function deploymentFixture(
     kind: 'Deployment',
     metadata: {
       name: `${revision}-deployment`,
-      namespace,
+      namespace: project,
       labels: {
         [FUNCTION_NAME_LABEL]: name,
         [REVISION_LABEL]: revision,
@@ -138,14 +138,14 @@ export function secretFixture(
   data: {
     [key: string]: string;
   },
-  namespace = 'demo',
+  project = 'demo',
 ): K8sResourceKind {
-  return configFixture(name, namespace, data, 'Secret');
+  return configFixture(name, project, data, 'Secret');
 }
 
 function configFixture(
   name: string,
-  namespace: string,
+  project: string,
   data: {
     [key: string]: string;
   },
@@ -156,7 +156,7 @@ function configFixture(
     kind,
     metadata: {
       name,
-      namespace,
+      namespace: project,
     },
     data,
   };
@@ -167,9 +167,9 @@ export function configMapFixture(
   data: {
     [key: string]: string;
   },
-  namespace = 'demo',
+  project = 'demo',
 ): K8sResourceKind {
-  return configFixture(name, namespace, data, 'ConfigMap');
+  return configFixture(name, project, data, 'ConfigMap');
 }
 
 export const useK8sWatchResourceStub = (config: WatchK8sResource) => {
@@ -193,7 +193,7 @@ export const useK8sWatchResourceStub = (config: WatchK8sResource) => {
 
   if (!group && kind === 'Secret') {
     return [
-      filterByNamespace(watchFixtures.secrets, config.namespace),
+      filterByProject(watchFixtures.secrets, config.namespace),
       watchFixtures.secretLoaded,
       watchFixtures.secretError,
     ];
@@ -201,7 +201,7 @@ export const useK8sWatchResourceStub = (config: WatchK8sResource) => {
 
   if (!group && kind === 'ConfigMap')
     return [
-      filterByNamespace(watchFixtures.configMaps, config.namespace),
+      filterByProject(watchFixtures.configMaps, config.namespace),
       watchFixtures.cmLoaded,
       watchFixtures.cmError,
     ];
@@ -220,49 +220,49 @@ export const useK8sWatchResourceStub = (config: WatchK8sResource) => {
       return name != null && expr.values?.includes(name);
     });
 
-    return filterByNamespace(filteredItems, config?.namespace);
+    return filterByProject(filteredItems, config?.namespace);
   }
 
-  function filterByNamespace(
+  function filterByProject(
     items: K8sResourceKind[],
-    namespace: string | undefined,
+    project: string | undefined,
   ): K8sResourceKind[] {
-    // if namespace is provided it's filtering by it
+    // if a project is provided it's filtering by it
     if (config?.namespace !== undefined)
-      return items.filter((item) => item.metadata?.namespace === namespace);
+      return items.filter((item) => item.metadata?.namespace === project);
     return items;
   }
 };
 // END: useK8sWatchResourceStub ------------------------------------------------
 
-// START: useActiveNamespaceStub -----------------------------------------------
-let namespaceFixture = 'demo';
+// START: useActiveProjectStub -----------------------------------------------
+let projectFixture = 'demo';
 const listeners = new Set<() => void>();
 
 // Reactive stub for the SDK's useActiveNamespace hook. Uses
-// useSyncExternalStore so that calling setActiveNamespace in a test
+// useSyncExternalStore so that calling setActiveProject in a test
 // triggers a React re-render, matching real console behavior.
-export const useActiveNamespaceStub = () => {
+export const useActiveProjectStub = () => {
   const result = useSyncExternalStore(
     (callback) => {
       listeners.add(callback);
       return () => listeners.delete(callback);
     },
-    () => namespaceFixture,
+    () => projectFixture,
   );
-  return [result, setActiveNamespace];
+  return [result, setActiveProject];
 };
 
-// Update the active namespace and notify React. Wrap in act() in tests.
-export function setActiveNamespace(ns: string) {
-  namespaceFixture = ns;
+// Update the active project and notify React. Wrap in act() in tests.
+export function setActiveProject(project: string) {
+  projectFixture = project;
   listeners.forEach((listener) => listener());
 }
-// END: useActiveNamespaceStub -------------------------------------------------
+// END: useActiveProjectStub -------------------------------------------------
 
-// START: isAllNamespaceKeyFake ------------------------------------------------
-export const isAllNamespaceKeyFake = (ns: string) => ns === '#ALL_NS#';
-// END: isAllNamespaceKeyFake --------------------------------------------------
+// START: isAllProjectsKeyFake ------------------------------------------------
+export const isAllProjectsKeyFake = (project: string) => project === '#ALL_NS#';
+// END: isAllProjectsKeyFake --------------------------------------------------
 
 // START: useDeleteModalStub ---------------------------------------------------
 export const useDeleteModalStub = (

@@ -1,10 +1,10 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { Request } from '@playwright/test';
 import { navigateToCreatePage } from '../../helpers/navigation';
-import { ensureNamespace } from '../../helpers/cluster';
+import { ensureProject } from '../../helpers/cluster';
 
 const FUNC_NAME = 'test-func';
-const NAMESPACE = 'create-test';
+const PROJECT = 'create-test';
 
 test.describe('Cancel create function', () => {
   test('user cancels creation and no resources are created', async ({ page }) => {
@@ -15,8 +15,8 @@ test.describe('Cancel create function', () => {
       }
     });
 
-    await test.step('ensure namespace', async () => {
-      await ensureNamespace(page, NAMESPACE);
+    await test.step('ensure project', async () => {
+      await ensureProject(page, PROJECT);
     });
 
     await test.step('navigate to the create page', async () => {
@@ -27,7 +27,7 @@ test.describe('Cancel create function', () => {
     await test.step('partially fill the form', async () => {
       await page.locator('#repo').fill(FUNC_NAME);
       await page.locator('#name').fill(FUNC_NAME);
-      await page.locator('#project').selectOption(NAMESPACE);
+      await page.locator('#project').selectOption(PROJECT);
     });
 
     await test.step('click cancel and verify redirect to overview', async () => {

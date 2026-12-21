@@ -20,17 +20,17 @@ import { Function, FunctionStatus, functionKey } from '../types';
 export function FunctionTable({
   functions,
   onEdit,
-  showNamespace,
+  showProject,
 }: {
   functions: Function[];
   onEdit: (name: string) => void;
-  showNamespace: boolean;
+  showProject: boolean;
 }) {
   const { t } = useTranslation('plugin__console-functions-plugin');
 
   const columns = [
     t('Name'),
-    ...(showNamespace ? [t('Project')] : []),
+    ...(showProject ? [t('Project')] : []),
     t('Runtime'),
     t('Status'),
     t('URL'),
@@ -51,9 +51,9 @@ export function FunctionTable({
         {functions.map((fn) => (
           <Tr key={functionKey(fn)}>
             <Td dataLabel={t('Name')}>{fn.name || fn.repoName}</Td>
-            {showNamespace && (
+            {showProject && (
               <Td dataLabel={t('Project')}>
-                <TextOrDash value={fn.namespace} />
+                <TextOrDash value={fn.project} />
               </Td>
             )}
             <Td dataLabel={t('Runtime')}>
