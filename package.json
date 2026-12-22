@@ -24,7 +24,7 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report .e2e/report",
     "type-check": "tsc --noEmit",
-    "prepare": "husky && mkdir -p .tmp",
+    "prepare": "git config core.hooksPath .husky && mkdir -p .tmp",
     "webpack": "webpack"
   },
   "devDependencies": {
