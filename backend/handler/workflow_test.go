@@ -190,6 +190,7 @@ var _ = Describe("WorkflowRunWatch", func() {
 		ch <- scm.WorkflowRunsEvent{
 			Runs: map[string]scm.WorkflowRun{
 				"alice/fn": {
+					ID:      1,
 					Status:  scm.Failed,
 					HTMLURL: "https://github.com/alice/fn/actions/runs/1",
 				},
@@ -209,6 +210,7 @@ var _ = Describe("WorkflowRunWatch", func() {
 		Expect(second).To(Equal(workflowEvent{
 			workflowRunStatus: map[string]handler.WorkflowRunDTO{
 				"alice/fn": {
+					ID:     1,
 					Status: "Failed",
 					URL:    "https://github.com/alice/fn/actions/runs/1",
 				},

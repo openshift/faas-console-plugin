@@ -243,6 +243,7 @@ func newMux(shutdownCtx context.Context, h *handler.Handlers, scmCredentials cre
 	api.HandleFunc("GET /api/v1/projects/{project}/configmaps", h.HandleListConfigMaps)
 	api.Handle("GET /api/v1/func/{owner}/{name}/files", withCredential(h.HandleGetFiles))
 	api.Handle("PUT /api/v1/func/{owner}/{name}/files", withCredential(h.HandlePutFiles))
+	api.Handle("POST /api/v1/func/{owner}/{name}/deploy", withCredential(h.HandleFuncDeploy))
 	api.Handle("POST /api/v1/func/create", withCredential(h.HandleFuncCreate))
 	mux.Handle("/api/v1/", handler.RequireOCPToken(api))
 	return mux

@@ -181,6 +181,7 @@ func (c *ghClient) latestWorkflowRun(ctx context.Context, owner, repo, branch, w
 	// PerPage 1 the single element WorkflowRuns[0] is the newest run.
 	run := runs.WorkflowRuns[0]
 	return scm.WorkflowRun{
+		ID:      run.GetID(),
 		Status:  deriveWorkflowRunStatus(run),
 		HTMLURL: run.GetHTMLURL(),
 	}
