@@ -55,7 +55,7 @@
     "globals": "17.15.0",
     "husky": "9.1.7",
     "i18next": "26.7.2",
-    "i18next-cli": "1.98.0",
+    "i18next-cli": "1.99.1",
     "jsdom": "29.1.1",
     "msw": "2.15.0",
     "prettier": "3.10.3",
@@ -70,7 +70,7 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.76.0",
     "vitest": "4.1.12",
-    "webpack": "5.114.0",
+    "webpack": "5.114.1",
     "webpack-cli": "7.3.3",
     "webpack-dev-server": "5.2.7"
   },
