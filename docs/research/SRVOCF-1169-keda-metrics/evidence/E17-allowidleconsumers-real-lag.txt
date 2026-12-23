@@ -1,0 +1,25 @@
+# E17 2026-12-16: allowIdleConsumers=true removes KEDA's lag cap
+#
+# Test: ScaledObject faas-demo/kafka-fn-kafka patched by hand (func v0.51.0 cannot set this):
+#   spec.triggers[0].metadata.allowIdleConsumers: "true", spec.maxReplicaCount: 3 (= partitions, so no idle pods)
+# Then ./assets/make-kafka-traffic.sh 20000 while kafka-fn was at 0 replicas.
+# Watch every ~12 s (helpers/watch-lag.sh): replicas, HPA desired, KEDA external metric, Kafka Exporter lag (user-workload monitoring, 30 s scrape).
+
+16:06:02 replicas=0 hpa_desired=0 keda_value=0   real_lag(exporter)=0
+16:06:14 replicas=1 hpa_desired=0 keda_value=20k real_lag(exporter)=0    <- KEDA reports the real lag (compare E14: capped at 15); exporter scrape missed the peak
+16:06:26 replicas=2 hpa_desired=2 keda_value=6   real_lag(exporter)=0
+16:06:38 replicas=2 hpa_desired=2 keda_value=6   real_lag(exporter)=6    <- KEDA value and exporter agree
+16:07:26 replicas=2 hpa_desired=2 keda_value=6   real_lag(exporter)=6
+
+# Side observation: the lag of 6 on partition 1 stayed. kafka-runtime sidecar log (pod kafka-fn-5bc66cdb57-2b78t):
+#   {"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":1,"offset":13828,"attempt":1..3}
+# user-container log: "received event dev.knative.kafka.event: message 19985" every 30 s (same message redelivered).
+# The handler only logs (assets/functions/kafka-fn/function.go), so the hang is in the function runtime or sidecar; not investigated.
+# Visible in metrics only as persistent lag (KEDA value / exporter); no error metric exists for delivery failures.
+#
+# consumer group at 16:08:
+# PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG
+# 0 13832 13832 0
+# 2 13834 13834 0
+# 1 13828 13834 6
+# cleanup 16:09:08: patch reverted to func defaults, kafka-fn pods deleted to clear the stuck delivery

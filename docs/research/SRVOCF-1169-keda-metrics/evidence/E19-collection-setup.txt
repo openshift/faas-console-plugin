@@ -1,0 +1,43 @@
+# E19 2026-12-16T16:41:35+01:00: CMA monitoring objects and how collection gets enabled
+## monitors in openshift-keda
+ServiceMonitor keda-operator: port=metrics interval=60s owner=KedaController
+ServiceMonitor keda-metrics-apiserver: port=metrics interval=60s owner=KedaController
+ServiceMonitor keda-admission-webhooks: port=metrics interval=60s owner=KedaController
+ServiceMonitor keda-add-ons-http-interceptor: port=metrics interval=30s owner=
+(keda-add-ons-http-interceptor is ours, from assets/enable-cma-monitoring.sh)
+PodMonitor keda-olm-operator: {"podMetricsEndpoints":[{"interval":"60s","path":"/metrics","targetPort":8080}],"selector":{"matchLabels":{"name":"keda-olm-operator"}}}
+CMA operator pod labels: {"app.kubernetes.io/part-of":"custom-metrics-autoscaler-operator","app.kubernetes.io/version":"2.20.2","name":"custom-metrics-autoscaler-operator","pod-template-hash":"578b84c4ff","topology.kubernetes.io/region":"us-east-1","topology.kubernetes.io/zone":"us-east-1d"}
+-> selector name=keda-olm-operator matches no pod; up targets:
+             1  job=keda-add-ons-http-interceptor-metrics
+             1  job=keda-admission-webhooks
+             1  job=keda-metrics-apiserver
+             1  job=keda-operator
+(4 series)
+## HTTP add-on services (scaler has no metrics Service)
+keda-add-ons-http-external-scaler 9090/TCP
+keda-add-ons-http-interceptor-admin 9090/TCP
+keda-add-ons-http-interceptor-metrics 2223/TCP
+keda-add-ons-http-interceptor-proxy 8080/TCP,8443/TCP
+keda-add-ons-http-operator-metrics 8080/TCP,8443/TCP
+## CSV annotations relevant for console installs
+console.openshift.io/operator-monitoring-default=true
+operatorframework.io/cluster-monitoring=true
+operatorframework.io/suggested-namespace=openshift-keda
+## console source (openshift/console@8b5ca6fcbd frontend/packages/operator-lifecycle-manager/src/components/operator-hub/operator-hub-subscribe.tsx)
+  const defaultEnableMonitoring =
+    packageManifest?.metadata?.labels?.provider?.includes('Red Hat') &&
+    currentCSVDesc.annotations?.['console.openshift.io/operator-monitoring-default'] === 'true';
+  const operatorRequestsMonitoring =
+    currentCSVDesc.annotations?.['operatorframework.io/cluster-monitoring'] === 'true';
+          operatorRequestsMonitoring && enableMonitoring
+            ? {
+                'openshift.io/cluster-monitoring': 'true',
+              }
+    const rbacName = `${selectedTargetNamespace}-prometheus`;
+      if (isSuggestedNamespaceSelected && !suggestedNamespaceExists) {
+        await k8sCreate(NamespaceModel, ns);
+        if (operatorRequestsMonitoring && enableMonitoring) {
+          await k8sCreate(RoleModel, prometheusRole);
+          await k8sCreate(RoleBindingModel, prometheusRoleBinding);
+        }
+## Red Hat CMA docs and the monitoring label: none of the 36 CMA doc files (nodes/cma/*, modules/nodes-cma-*) in openshift/openshift-docs mention cluster-monitoring or the OperatorHub checkbox, on branch enterprise-4.22 (published, CMA v2.19.0-4) and on main at 59866c045e (CMA v2.20.2), checked 2026-12-16

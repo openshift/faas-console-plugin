@@ -1,0 +1,31 @@
+## date
+2026-12-14T10:42:22+01:00
+## oc version
+Client Version: 4.22.0
+Kustomize Version: v5.7.1
+Server Version: 4.22.25
+Kubernetes Version: v1.35.10
+## CSVs
+NAME                                  DISPLAY                     VERSION    RELEASE   REPLACES                              PHASE
+amqstreams.v3.2.2-10                  Streams for Apache Kafka    3.2.2-10             amqstreams.v3.2.2-7                   Succeeded
+custom-metrics-autoscaler.v2.20.2-2   Custom Metrics Autoscaler   2.20.2-2             custom-metrics-autoscaler.v2.20.2-1   Succeeded
+amqstreams.v3.2.2-10                  Streams for Apache Kafka    3.2.2-10             amqstreams.v3.2.2-7                   Succeeded
+## func
+v0.51.0
+## keda images
+NAME                                 IMAGE
+custom-metrics-autoscaler-operator   registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-rhel9-operator@sha256:58ef03d28eb107288afc355d898d5760cfdcb0bfae78725ebe2e2652c34d0332
+keda-admission                       registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-admission-webhooks-rhel9@sha256:f42274bfb7dfb41e4129f0a284706f23c1c4196dcb518f8f74e69397ff04386f
+keda-metrics-apiserver               registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-adapter-rhel9@sha256:4d7c255f4f046ccdf40b6985fd166002acb5253bdafc8efaf9b6eaa778e83dc1
+keda-operator                        registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-rhel9@sha256:b99460f5ec4839976a9e565425ab4e791f96dd469d275fc4f1fe0df8c9507dff
+
+## HTTP add-on: CMA v2.20.2-2 ships upstream http-add-on v0.15.0 (openshift/custom-metrics-autoscaler-operator@24df960 resources/keda-http-addon.yaml image tags 0.15.0; RH images report 'Version: HEAD'). Upstream latest v0.16.1 (2026-12-11).
+keda-add-ons-http-interceptor        registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-http-add-on-interceptor-rhel9@sha256:be144a08ddffc0a6ffd02e565b9b7405e593615d77ca1f9289cad573704b5b5c
+keda-add-ons-http-operator           registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-http-add-on-operator-rhel9@sha256:e459fab41c30e4d6633a44eb40f22ce35a03ed45bd3ba8a6ec2a16028deb95f9
+keda-add-ons-http-scaler             registry.redhat.io/custom-metrics-autoscaler/custom-metrics-autoscaler-http-add-on-scaler-rhel9@sha256:0ad4c754c1b8fe399ab7dadda8455c37488a5f55f6e00837f0637265b9773ebc
+## Strimzi Kafka Exporter
+# HELP kafka_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which kafka_exporter was built, and the goos and goarch for the build.
+# TYPE kafka_exporter_build_info gauge
+kafka_exporter_build_info{branch="v1.9.0-redhat",goarch="amd64",goos="linux",goversion="go1.26.7 (Red Hat 1.26.7-1.el9_8) X:strictfipsruntime",revision="f620ba8e7fcc200c9a6453a5b6d5d3fa0819b82c",tags="strictfipsruntime",version="1.9.0"} 1
+## Kafka CR version
+4.2.0 metadataVersion=4.2-IV1

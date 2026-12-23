@@ -1,0 +1,14 @@
+# E21 2026-12-18T18:14:03+01:00: CloudEventSource on CMA v2.20.2-2 (new cluster)
+## CRD
+cloudeventsources.eventing.keda.sh versions=v1alpha1
+## CloudEventSource faas-scratch/to-sink -> http://ce-sink.faas-scratch.svc (python receiver logging CloudEvents)
+{"destination":{"http":{"uri":"http://ce-sink.faas-scratch.svc"}},"eventSubscription":{}}
+## ScaledObject ce-demo (cron trigger) created, then annotated autoscaling.keda.sh/paused=true
+## receiver log
+RECEIVED {'Ce-Id': 'dd284a40-c1c8-42d2-9041-3131667daf88', 'Ce-Source': '/kubernetes-default/openshift-keda/keda', 'Ce-Specversion': '1.0', 'Ce-Subject': '/kubernetes-default/faas-scratch/scaledobject/ce-demo', 'Ce-Time': '2026-12-18T17:12:51.260797962Z', 'Ce-Type': 'keda.scaledobject.ready.v1'} {"reason":"ScaledObjectReady","message":"ScaledObject is ready for scaling"}
+RECEIVED {'Ce-Id': 'ab561a6a-cd2b-4dc8-9b5d-cfce2efd5080', 'Ce-Source': '/kubernetes-default/openshift-keda/keda', 'Ce-Specversion': '1.0', 'Ce-Subject': '/kubernetes-default/faas-scratch/scaledobject/ce-demo', 'Ce-Time': '2026-12-18T17:13:12.151868973Z', 'Ce-Type': 'keda.scaledobject.paused.v1'} {"reason":"ScaledObjectPaused","message":"ScaledObject is paused"}
+## keda-operator metrics
+keda_cloudeventsource_events_emitted_total{cloudeventsource="to-sink",eventsink="http",namespace="faas-scratch",state="emitted"} 2
+keda_cloudeventsource_events_queued{namespace="faas-scratch"} 0
+## Red Hat docs: no CMA doc file mentions CloudEvent (enterprise-4.22 and main), checked 2026-12-18
+## KEDA v2.20 docs: supported event types = scaledobject ready/failed/removed/paused/unpaused, scaledjob ..., (cluster)triggerauthentication created/updated/removed; no scale-up/down events

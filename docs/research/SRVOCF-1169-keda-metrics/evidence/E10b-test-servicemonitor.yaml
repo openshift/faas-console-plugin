@@ -1,0 +1,21 @@
+# E10b option A test only: second ServiceMonitor on keda-operator with honorLabels,
+# keeping only per-ScaledObject series so nothing is double-scraped.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: keda-operator-tenancy-test
+  namespace: openshift-keda
+spec:
+  namespaceSelector:
+    any: false
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keda-operator
+  endpoints:
+  - port: metrics
+    interval: 30s
+    honorLabels: true
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: keda_scaler_.*|keda_scaled_object_.*
+      action: keep

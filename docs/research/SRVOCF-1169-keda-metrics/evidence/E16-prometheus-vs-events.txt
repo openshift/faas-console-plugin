@@ -1,0 +1,32 @@
+# E16 2026-12-16T15:42:54+01:00: can Prometheus show scale-ups, scale-to-zero, scaler failures? (after the 15:39 burst)
+### changes(kube_deployment_spec_replicas{deployment="kafka-fn"}[30m])
+             0  deployment=kafka-fn,job=kube-state-metrics,namespace=faas-demo,service=kube-state-metrics
+(1 series)
+### max_over_time(kube_deployment_spec_replicas{deployment="kafka-fn"}[30m])
+             0  deployment=kafka-fn,job=kube-state-metrics,namespace=faas-demo,service=kube-state-metrics
+(1 series)
+### changes(keda_scaler_active{scaledObject="kafka-fn-kafka"}[30m])
+             0  exported_namespace=faas-demo,job=keda-operator,metric=s0-kafka-demo-topic,namespace=openshift-keda,scaledObject=kafka-fn-kafka,scaler=kafkaScaler,triggerIndex=0,type=scaledobject
+(1 series)
+### kube_deployment_spec_replicas{deployment="kafka-fn"}
+             0  __name__=kube_deployment_spec_replicas,deployment=kafka-fn,job=kube-state-metrics,namespace=faas-demo,service=kube-state-metrics
+(1 series)
+### keda_scaled_object_errors_total
+             0  __name__=keda_scaled_object_errors_total,exported_namespace=faas-demo,job=keda-operator,namespace=openshift-keda,scaledObject=kafka-fn-kafka,service=keda-operator
+             0  __name__=keda_scaled_object_errors_total,exported_namespace=faas-demo-2,job=keda-operator,namespace=openshift-keda,scaledObject=http-fn,service=keda-operator
+             0  __name__=keda_scaled_object_errors_total,exported_namespace=nono-func-test,job=keda-operator,namespace=openshift-keda,scaledObject=test-fn,service=keda-operator
+             0  __name__=keda_scaled_object_errors_total,exported_namespace=openshift-keda,job=keda-operator,namespace=openshift-keda,scaledObject=keda-add-ons-http-interceptor,service=keda-operator
+(4 series)
+### range: kube_deployment_spec_replicas{deployment=kafka-fn} last 15 min, step 30s (query_range)
+     24 2026-12-16T14:28:06Z 0
+      2 2026-12-16T14:40:06Z 1
+      5 2026-12-16T14:41:06Z 0
+### events (same window)
+<nil>   KEDAScaleTargetActivated     Scaled apps/v1.Deployment faas-demo/kafka-fn from 0 to 1, triggered by s0-kafka-demo-topic
+<nil>   KEDAScaleTargetDeactivated   Deactivated apps/v1.Deployment faas-demo/kafka-fn from 1 to 0
+<nil>   KEDAScaleTargetActivated     Scaled apps/v1.Deployment faas-demo/kafka-fn from 0 to 1, triggered by s0-kafka-demo-topic
+<nil>   KEDAScaleTargetDeactivated   Deactivated apps/v1.Deployment faas-demo/kafka-fn from 3 to 0
+### raw samples (instant query with range selector [20m]), 15:43
+kube_deployment_spec_replicas{deployment="kafka-fn"}[20m]:  17x 0 (from 14:23:40Z), 1x 1 (14:40:00Z), 3x 0 (from 14:41:00Z)  -> scraped every 60 s, the 3 replicas never sampled
+max_over_time(kube_deployment_spec_replicas{deployment="kafka-fn"}[20m]) at 14:43:25Z: 1  (the earlier [30m] result of 0 above was evaluated before that sample counted; not re-investigated)
+keda_scaler_active{scaledObject="kafka-fn-kafka"}[20m]: 21x 0  -> the active phase (about 30 s) fell between two 60 s scrapes

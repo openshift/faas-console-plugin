@@ -1,0 +1,92 @@
+# E24 2026-12-21: tenancy port (9092) with many namespaces, and port 9091
+#
+# thanos-querier ports (svc thanos-querier, openshift-monitoring):
+#   9091 web: kube-rbac-proxy-web, one check: get prometheuses/api "k8s" in openshift-monitoring (ClusterRole cluster-monitoring-view)
+#   9092 tenancy: kube-rbac-proxy + prom-label-proxy --label=namespace, one check per namespace= value: get pods.metrics.k8s.io in that namespace
+# (from secrets thanos-querier-kube-rbac-proxy-web / thanos-querier-kube-rbac-proxy, config.yaml, and the container args)
+# kube-rbac-proxy checks the namespaces one after another (openshift/kube-rbac-proxy pkg/filters/auth.go, loop over allAttrs, commit 75554a0).
+#
+# Requests from a pod in faas-demo with curl to https://thanos-querier.openshift-monitoring.svc:<port>/api/v1/query,
+# query count(kube_deployment_spec_replicas), namespaces as repeated ?namespace=<ns>. The cluster has 86 namespaces.
+# Namespace list in the URL: 86 values = 3137 bytes; 86 x 12 = 1032 values = 37655 bytes.
+
+## Run 1: cluster-admin token, first requests of the day (cold cache)
+HTTP 200  time 15.241440s  request bytes 3377
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842731.822,"39"]}],"analysis":{}}}
+### GET, all 86 namespaces, repeated 12 times (1032 values)
+HTTP 200  time 15.045195s  request bytes 37895
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842746.870,"39"]}],"analysis":{}}}
+### POST, query in the body, 86 namespaces in the body
+HTTP 400  time 0.011422s  request bytes 264
+Bad Request. The request or configuration is malformed.
+
+### POST, query in the body, 86 namespaces in the URL
+HTTP 200  time 15.223729s  request bytes 3400
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842762.119,"39"]}],"analysis":{}}}
+
+## Run 2: cluster-admin token, a minute later (warm cache), plus 9091 with a PromQL filter
+### 9092 GET, 1 namespace
+HTTP 200  time 0.014971s  request bytes 259
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.228,"1"]}],"analysis":{}}}
+### 9092 GET, 10 namespaces
+HTTP 200  time 0.011372s  request bytes 529
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.246,"5"]}],"analysis":{}}}
+### 9092 GET, 30 namespaces
+HTTP 200  time 0.012166s  request bytes 1278
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.263,"5"]}],"analysis":{}}}
+### 9092 GET, 86 namespaces (all)
+HTTP 200  time 0.013226s  request bytes 3377
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.281,"39"]}],"analysis":{}}}
+### 9092 GET, 86 namespaces again (cache?)
+HTTP 200  time 0.014429s  request bytes 3377
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.300,"39"]}],"analysis":{}}}
+### 9091 GET, no namespace parameter, PromQL filter on the same 86 namespaces
+HTTP 200  time 0.051221s  request bytes 2711
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842789.357,"39"]}],"analysis":{}}}
+
+## Run 3: cluster-admin token, 2 pods x 3 rounds (warm cache), remote = Service IP
+== pod run A 09:46:57
+round 1, ns10   values=   10  HTTP 200  time 0.015113s  remote 172.30.216.75
+round 1, nsall  values=   86  HTTP 200  time 0.014836s  remote 172.30.216.75
+round 1, ns1000 values= 1032  HTTP 200  time 0.029731s  remote 172.30.216.75
+round 2, ns10   values=   10  HTTP 200  time 0.009930s  remote 172.30.216.75
+round 2, nsall  values=   86  HTTP 200  time 0.012920s  remote 172.30.216.75
+round 2, ns1000 values= 1032  HTTP 200  time 0.031430s  remote 172.30.216.75
+round 3, ns10   values=   10  HTTP 200  time 0.011296s  remote 172.30.216.75
+round 3, nsall  values=   86  HTTP 200  time 0.012133s  remote 172.30.216.75
+round 3, ns1000 values= 1032  HTTP 200  time 0.031331s  remote 172.30.216.75
+== pod run B 09:47:03
+round 1, ns10   values=   10  HTTP 200  time 0.013700s  remote 172.30.216.75
+round 1, nsall  values=   86  HTTP 200  time 0.015350s  remote 172.30.216.75
+round 1, ns1000 values= 1032  HTTP 200  time 0.037634s  remote 172.30.216.75
+round 2, ns10   values=   10  HTTP 200  time 0.011631s  remote 172.30.216.75
+round 2, nsall  values=   86  HTTP 200  time 0.012524s  remote 172.30.216.75
+round 2, ns1000 values= 1032  HTTP 200  time 0.033007s  remote 172.30.216.75
+round 3, ns10   values=   10  HTTP 200  time 0.010748s  remote 172.30.216.75
+round 3, nsall  values=   86  HTTP 200  time 0.012099s  remote 172.30.216.75
+round 3, ns1000 values= 1032  HTTP 200  time 0.036785s  remote 172.30.216.75
+
+## Run 4: fresh ServiceAccount ns-tester with view in all 86 namespaces (cold cache). Requests alternate between the 2 thanos-querier replicas, each with its own cache
+request 1, 86 namespaces, fresh ServiceAccount  HTTP 200  time 15.237682s
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842872.215,"39"]}],"analysis":{}}}
+request 2, 86 namespaces, fresh ServiceAccount  HTTP 200  time 0.016284s
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842872.238,"39"]}],"analysis":{}}}
+request 3, 86 namespaces, fresh ServiceAccount  HTTP 200  time 15.238436s
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797842887.481,"39"]}],"analysis":{}}}
+9091, fresh ServiceAccount (view only)  HTTP 403
+Forbidden (user=system:serviceaccount:faas-demo:ns-tester, verb=get, resource=prometheuses, subresource=api)
+
+
+## Run 5: fresh ServiceAccount ns-tester2 with view in 30 namespaces (cold cache)
+request 1, 30 namespaces, fresh ServiceAccount  HTTP 200  time 4.026249s
+request 2, 30 namespaces, fresh ServiceAccount  HTTP 200  time 0.011693s
+request 3, 30 namespaces, fresh ServiceAccount  HTTP 200  time 4.027398s
+request 4, 30 namespaces, fresh ServiceAccount  HTTP 200  time 0.013623s
+
+## Run 6: ns-tester2, cache lifetime: 4 requests at t=0, +15 s, +75 s, +255 s (cache had expired again before t=0, about 7 min after run 5)
+t=0     4.027965s 0.011622s 4.029700s 0.012804s 
+t=+15s  0.017556s 0.012864s 0.014224s 0.012380s 
+t=+75s  0.014732s 0.013832s 0.013708s 0.012589s 
+t=+255s 0.028545s 0.010767s 0.010543s 0.012147s 
+
+## Observed cold-cache cost: (namespaces - 10) / 5 seconds: 30 -> 4.0 s, 86 -> 15.2 s. Cause of the rate not identified.

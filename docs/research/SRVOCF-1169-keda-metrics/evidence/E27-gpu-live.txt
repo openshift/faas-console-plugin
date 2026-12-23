@@ -1,0 +1,145 @@
+# E27 2026-12-22: GPU telemetry and GPU scaling, live on the GPU cluster
+# Cluster: srvocf-gpu (assets/gpu-cluster/README.md), OCP v4.22.25, 1 worker g4dn.xlarge with 1x Tesla T4.
+# GPU Operator gpu-operator-certified.v26.7.3, NFD 4.22, driver 595.91.07, CMA custom-metrics-autoscaler.v2.20.2-3 (KEDA 2.20.2, keda_build_info).
+# Stand-in function: Deployment gpu-demo/gpu-fn (func's labels, nvidia.com/gpu: 1, strategy Recreate), load from
+# dcgmproftester13 (DCGM image nvcr.io/nvidia/cloud-native/dcgm:4.7.0-ubi10, tensor test 1004). func v0.51.0 cannot set
+# nvidia.com/gpu, node selectors or tolerations, and has only http and kafka triggers (schema/func_yaml-schema.json).
+
+## 1. DCGM exporter as deployed by the GPU Operator
+image: nvcr.io/nvidia/k8s/dcgm-exporter:4.7.0-4.9.0-distroless@sha256:2490e1dfb5baaee6765ef2841813af7d978bb459a566c22c326a8fc27c64eea9
+env: DCGM_EXPORTER_LISTEN=:9400
+env: DCGM_EXPORTER_KUBERNETES=true
+env: DCGM_EXPORTER_COLLECTORS=/etc/dcgm-exporter/default-counters.csv
+env: NODE_NAME=
+env: DCGM_REMOTE_HOSTENGINE_INFO=nvidia-dcgm:5555
+ClusterPolicy spec.dcgmExporter: {"config":{"name":""},"enabled":true,"serviceMonitor":{"enabled":true}}
+ServiceMonitors in nvidia-gpu-operator (honorLabels):
+  gpu-operator: honorLabels=
+  nvidia-dcgm-exporter: honorLabels=
+  nvidia-node-status-exporter: honorLabels=
+
+## 2. Metrics the exporter emits (HELP lines, idle GPU, raw /metrics of nvidia-dcgm-exporter-2wt6p)
+DCGM_FI_DEV_BOARD_POWER_WATTS Power draw (in W).
+DCGM_FI_DEV_DEC_UTIL_RATIO Decoder utilization as a ratio.
+DCGM_FI_DEV_ENC_UTIL_RATIO Encoder utilization as a ratio.
+DCGM_FI_DEV_FB_CAPACITY_BYTES Total framebuffer capacity in bytes.
+DCGM_FI_DEV_FB_FREE_BYTES Free framebuffer memory in bytes.
+DCGM_FI_DEV_FB_RESERVED_BYTES Reserved framebuffer memory in bytes.
+DCGM_FI_DEV_FB_USED_BYTES Used framebuffer memory in bytes.
+DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL GPU energy consumed since the driver was reloaded in joules.
+DCGM_FI_DEV_GPU_TEMP_CELSIUS GPU temperature (in C).
+DCGM_FI_DEV_GPU_UTIL_RATIO GPU utilization as a ratio.
+DCGM_FI_DEV_MEMORY_CLOCK_HERTZ Memory clock frequency in hertz.
+DCGM_FI_DEV_MEMORY_UTIL_RATIO Memory utilization as a ratio.
+DCGM_FI_DEV_PCIE_REPLAY_TOTAL Total number of PCIe retries.
+DCGM_FI_DEV_SM_CLOCK_HERTZ SM clock frequency in hertz.
+DCGM_FI_DEV_VGPU_LICENSE_STATUS vGPU License status
+DCGM_FI_PROF_DRAM_UTIL_RATIO Ratio of cycles the device memory interface is active sending or receiving data.
+DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO Ratio of time the graphics engine is active.
+DCGM_FI_PROF_PCIE_RX_BYTES The rate of data received over the PCIe bus - including both protocol headers and data payloads - in bytes per second.
+DCGM_FI_PROF_PCIE_TX_BYTES The rate of data transmitted over the PCIe bus - including both protocol headers and data payloads - in bytes per second.
+DCGM_FI_PROF_TENSOR_UTIL_RATIO Ratio of cycles the tensor (HMMA) pipe is active.
+
+## 3. Raw sample while gpu-fn runs the load (exporter's own labels)
+DCGM_FI_DEV_BOARD_POWER_WATTS{gpu="0",UUID="GPU-3195ee39-e047-a597-a9e8-1a62c4385168",pci_bus_id="00000000:00:1E.0",device="nvidia0",modelName="Tesla T4",hostname="ip-10-0-17-172.eu-central-1.compute.internal",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="user-container",namespace="gpu-demo",pod="gpu-fn-5d77cc79bb-n8tqx"} 67.721
+DCGM_FI_DEV_FB_USED_BYTES{gpu="0",UUID="GPU-3195ee39-e047-a597-a9e8-1a62c4385168",pci_bus_id="00000000:00:1E.0",device="nvidia0",modelName="Tesla T4",hostname="ip-10-0-17-172.eu-central-1.compute.internal",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="user-container",namespace="gpu-demo",pod="gpu-fn-5d77cc79bb-n8tqx"} 5.25205504e+08
+DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0",UUID="GPU-3195ee39-e047-a597-a9e8-1a62c4385168",pci_bus_id="00000000:00:1E.0",device="nvidia0",modelName="Tesla T4",hostname="ip-10-0-17-172.eu-central-1.compute.internal",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="user-container",namespace="gpu-demo",pod="gpu-fn-5d77cc79bb-n8tqx"} 1
+DCGM_FI_PROF_TENSOR_UTIL_RATIO{gpu="0",UUID="GPU-3195ee39-e047-a597-a9e8-1a62c4385168",pci_bus_id="00000000:00:1E.0",device="nvidia0",modelName="Tesla T4",hostname="ip-10-0-17-172.eu-central-1.compute.internal",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="user-container",namespace="gpu-demo",pod="gpu-fn-5d77cc79bb-n8tqx"} 0.882854
+
+## 4. Same series in Prometheus (scrape renames namespace/pod/container to exported_*)
+             1  DCGM_FI_SYSTEM_DRIVER_VERSION=595.91.07,__name__=DCGM_FI_DEV_GPU_UTIL_RATIO,container=nvidia-dcgm-exporter,device=nvidia0,endpoint=gpu-metrics,exported_container=user-container,exported_namespace=gpu-demo,exported_pod=gpu-fn-5d77cc79bb-n8tqx,gpu=0,hostname=ip-10-0-17-172.eu-central-1.compute.internal,instance=10.129.0.34:9400,job=nvidia-dcgm-exporter,modelName=Tesla T4,namespace=nvidia-gpu-operator,pci_bus_id=00000000:00:1E.0,pod=nvidia-dcgm-exporter-2wt6p,prometheus=openshift-monitoring/k8s,service=nvidia-dcgm-exporter
+(1 series)
+
+## 5. Rollout with RollingUpdate on a single-GPU node: new pod Pending (old pod holds the GPU); fixed with strategy Recreate
+FailedScheduling: 0/2 nodes are available: 1 Insufficient nvidia.com/gpu, 1 node(s) had untolerated taint(s).
+
+## 6. Prometheus trigger on DCGM: three ScaledObjects in gpu-demo
+# probe-rh: Red Hat CMA v2.20.2 docs example (modules/nodes-cma-autoscaling-custom-trigger-prom-gpu.adoc), 9092 + namespace, SUM(DCGM_FI_DEV_GPU_UTIL{instance=~".+", gpu=~".+"}), threshold 90, SA with view in gpu-demo
+# probe-tenancy: 9092 + namespace, sum(DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="gpu-demo"}), threshold 0.5, same SA
+# gpu-fn: 9091, avg(DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="gpu-demo", exported_pod=~"gpu-fn-[^-]+-[^-]+"}), threshold 0.5, max 2, SA with cluster-monitoring-view
+### HPAs (15:49)
+keda-hpa-gpu-fn          Deployment/gpu-fn          500m/500m (avg)   1   2   2
+keda-hpa-probe-rh        Deployment/probe-rh        0/90 (avg)        1   5   1
+keda-hpa-probe-tenancy   Deployment/probe-tenancy   0/500m (avg)      1   5   1
+### the trigger queries, run with the two ServiceAccount tokens
+### view token, port 9092, namespace=gpu-demo: SUM(DCGM_FI_DEV_GPU_UTIL{instance=~".+", gpu=~".+"})
+{"status":"success","data":{"resultType":"vector","result":[]}}
+
+### view token, port 9092, namespace=gpu-demo: sum(DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="gpu-demo"})
+{"status":"success","data":{"resultType":"vector","result":[]}}
+
+### view token, port 9092, namespace=gpu-demo: count(DCGM_FI_DEV_GPU_UTIL_RATIO)
+{"status":"success","data":{"resultType":"vector","result":[]}}
+
+### cluster-monitoring-view token, port 9091: avg(DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="gpu-demo", exported_pod=~"gpu-fn-[^-]+-[^-]+"})
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797951074.499,"1"]}]}}
+
+### cluster-monitoring-view token, port 9091: SUM(DCGM_FI_DEV_GPU_UTIL{instance=~".+", gpu=~".+"})
+{"status":"success","data":{"resultType":"vector","result":[]}}
+
+### KEDA series (15:50)
+keda_scaler_metrics_value: gpu-fn 1, probe-rh 0, probe-tenancy 0
+keda_scaler_empty_upstream_responses_total{ignoreNullValues="true"}: probe-rh 13, probe-tenancy 13
+keda_build_info version=2.20.2
+
+## 7. Scale-up beyond the GPUs: HPA asked for 2 replicas, the second stays Pending
+### events of the HPA-created second replica gpu-fn-5d77cc79bb-tksj7
+7m17s   Warning   FailedScheduling   pod/gpu-fn-5d77cc79bb-tksj7   0/2 nodes are available: 1 Insufficient nvidia.com/gpu, 1 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/2 nodes are available: 1 No preemption victims found for i
+5m8s    Warning   FailedScheduling   pod/gpu-fn-5d77cc79bb-tksj7   0/2 nodes are available: 1 Insufficient nvidia.com/gpu, 1 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/2 nodes are available: 1 No preemption victims found for i
+
+## 8. Scale-to-zero: load off (sleep infinity, GPU still held), minReplicaCount 0, cooldownPeriod 30
+15:51:33 patched; 15:52:34 replicas=2; 15:52:54 replicas=0; stays 0 (checked until 15:55:17)
+### ScaledObject gpu-fn events
+7m32s   Normal   KEDAScalersStarted           scaledobject/gpu-fn   Scaler prometheus is built
+7m32s   Normal   KEDAScalersStarted           scaledobject/gpu-fn   Started scalers watch
+7m32s   Normal   ScaledObjectReady            scaledobject/gpu-fn   ScaledObject is ready for scaling
+4m51s   Normal   KEDAScalersStarted           scaledobject/gpu-fn   Scaler prometheus is built
+3m36s   Normal   KEDAScaleTargetDeactivated   scaledobject/gpu-fn   Deactivated apps/v1.Deployment gpu-demo/gpu-fn from 2 to 0
+### DCGM_FI_DEV_GPU_UTIL_RATIO at zero replicas
+             0  __name__=DCGM_FI_DEV_GPU_UTIL_RATIO,container=nvidia-dcgm-exporter,device=nvidia0,endpoint=gpu-metrics,gpu=0,hostname=ip-10-0-17-172.eu-central-1.compute.internal,job=nvidia-dcgm-exporter,modelName=Tesla T4,namespace=nvidia-gpu-operator,pci_bus_id=00000000:00:1E.0,pod=nvidia-dcgm-exporter-2wt6p,service=nvidia-dcgm-exporter
+(1 series)
+### trigger value and active state at zero
+0 __name__=keda_scaler_active
+0 __name__=keda_scaler_metrics_value
+(2 series)
+
+## 9. GPU allocation per pod from kube-state-metrics (series carry the function's namespace)
+             1  __name__=kube_pod_container_resource_limits,container=user-container,namespace=gpu-demo,node=ip-10-0-17-172.eu-central-1.compute.internal,pod=gpu-fn-5d77cc79bb-n8tqx,resource=nvidia_com_gpu,unit=integer
+             1  __name__=kube_pod_container_resource_limits,container=user-container,namespace=gpu-demo,pod=gpu-fn-5d77cc79bb-vkrsj,resource=nvidia_com_gpu,unit=integer
+(2 series)
+
+## 10. Fix: ClusterPolicy spec.dcgmExporter.serviceMonitor.honorLabels: true (patched about 3 minutes before this capture at 16:03:13)
+# The GPU Operator set honorLabels on its ServiceMonitor nvidia-dcgm-exporter within 20 s.
+### Prometheus (cluster-wide identity)
+             1  DCGM_FI_SYSTEM_DRIVER_VERSION=595.91.07,__name__=DCGM_FI_DEV_GPU_UTIL_RATIO,container=user-container,device=nvidia0,endpoint=gpu-metrics,gpu=0,hostname=ip-10-0-17-172.eu-central-1.compute.internal,instance=10.129.0.34:9400,job=nvidia-dcgm-exporter,modelName=Tesla T4,namespace=gpu-demo,pci_bus_id=00000000:00:1E.0,pod=gpu-fn-5d77cc79bb-n8tqx,prometheus=openshift-monitoring/k8s,service=nvidia-dcgm-exporter
+(1 series)
+### view token, port 9092, namespace=gpu-demo: DCGM_FI_DEV_GPU_UTIL_RATIO
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"DCGM_FI_SYSTEM_DRIVER_VERSION":"595.91.07","__name__":"DCGM_FI_DEV_GPU_UTIL_RATIO","container":"user-container","device":"nvidia0","endpoint":"gpu-metrics","gpu":"0","hostname":"ip-10-0-17-172.eu-central-1.compute.internal","instance":"10.129.0.34:9400","job":"nvidia-dcgm-exporter","modelName":"Tesla T4","namespace":"gpu-demo","pci_bus_id":"00000000:00:1E.0","pod":"gpu-fn-5d77cc79bb-n8tqx","prometheus":"openshift-monitoring/k8s","service":"nvidia-dcgm-exporter"},"value":[1797951798.988,"1"]}]}}
+### view token, port 9092, namespace=gpu-demo: sum(DCGM_FI_DEV_GPU_UTIL_RATIO{pod=~"gpu-fn-[^-]+-[^-]+"})
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797951799.019,"1"]}]}}
+### probe-tenancy with query sum(DCGM_FI_DEV_GPU_UTIL_RATIO{pod=~"gpu-fn-[^-]+-[^-]+"}) on 9092, view SA (read after the fix, at the end of a 150 s wait just before this capture: HPA target 1/500m, scaled to its max of 5; read again just before deleting the probes):
+HPA target 500m/500m, replicas 5
+
+## 11. honorLabels with an idle GPU (gpu-fn paused at 0 replicas, 16:58:16); GPU Operator issue #811 had reported series disappearing with honorLabels on OCP 4.13
+             0  DCGM_FI_SYSTEM_DRIVER_VERSION=595.91.07,__name__=DCGM_FI_DEV_GPU_UTIL_RATIO,container=nvidia-dcgm-exporter,device=nvidia0,endpoint=gpu-metrics,gpu=0,hostname=ip-10-0-17-172.eu-central-1.compute.internal,instance=10.129.0.34:9400,job=nvidia-dcgm-exporter,modelName=Tesla T4,namespace=nvidia-gpu-operator,pci_bus_id=00000000:00:1E.0,pod=nvidia-dcgm-exporter-2wt6p,prometheus=openshift-monitoring/k8s,service=nvidia-dcgm-exporter
+(1 series)
+distinct DCGM metric names in Prometheus: 20
+
+## 12. Sample values of the idle scrape (section 2, 2026-12-22 15:39, before gpu-fn ran)
+# Transcribed from the session's terminal output of the raw /metrics scrape; the raw scrape file itself was not kept.
+DCGM_FI_DEV_FB_CAPACITY_BYTES 1.610612736e+10
+DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL 23422
+DCGM_FI_DEV_GPU_TEMP_CELSIUS 28
+DCGM_FI_DEV_MEMORY_UTIL_RATIO 0
+DCGM_FI_DEV_DEC_UTIL_RATIO 0
+DCGM_FI_DEV_ENC_UTIL_RATIO 0
+DCGM_FI_DEV_FB_FREE_BYTES 1.5637086208e+10
+DCGM_FI_DEV_FB_RESERVED_BYTES 4.69041152e+08
+DCGM_FI_DEV_MEMORY_CLOCK_HERTZ 4.05e+08
+DCGM_FI_DEV_SM_CLOCK_HERTZ 3e+08
+DCGM_FI_DEV_PCIE_REPLAY_TOTAL 0
+DCGM_FI_DEV_VGPU_LICENSE_STATUS 0
+DCGM_FI_PROF_DRAM_UTIL_RATIO 1e-06
+DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO 0
+DCGM_FI_PROF_PCIE_RX_BYTES 48587
+DCGM_FI_PROF_PCIE_TX_BYTES 52734

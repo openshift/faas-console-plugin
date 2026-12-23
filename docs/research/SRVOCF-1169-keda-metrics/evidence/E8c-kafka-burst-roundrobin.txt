@@ -1,0 +1,10 @@
+## 2026-12-14T11:00:11+01:00 ./assets/make-kafka-traffic.sh 300 (round-robin)
+pod "kafka-producer" deleted from faas-kafka namespace
+Produced 300 messages. Watch scale-up with:
+  oc get pods -n faas-demo -w
+  ./query-prom.sh 'keda_scaler_metrics_value{scaledObject="kafka-fn-kafka"}'
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                 HOST            CLIENT-ID
+kafka-fn        demo-topic      0          100             100             0               sarama-4914bca1-5718-4d55-baf8-d303d2f166e7 /10.129.0.40    sarama
+kafka-fn        demo-topic      1          100             100             0               sarama-4914bca1-5718-4d55-baf8-d303d2f166e7 /10.129.0.40    sarama
+kafka-fn        demo-topic      2          400             400             0               sarama-4914bca1-5718-4d55-baf8-d303d2f166e7 /10.129.0.40    sarama

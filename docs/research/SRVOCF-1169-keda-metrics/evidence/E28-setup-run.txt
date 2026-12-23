@@ -1,0 +1,52 @@
+# Task 2 verification run 2026-12-14T18:13:06+01:00 on a fresh cluster (OCP 4.22.25)
+===== 2026-12-14T18:07:26+01:00 START ./assets/install-cma.sh
+===== 2026-12-14T18:07:53+01:00 END ./assets/install-cma.sh rc=0 took 27s
+===== 2026-12-14T18:07:53+01:00 START ./assets/enable-http-addon.sh
+===== 2026-12-14T18:08:05+01:00 END ./assets/enable-http-addon.sh rc=0 took 12s
+===== 2026-12-14T18:08:05+01:00 START ./assets/enable-cma-monitoring.sh
+===== 2026-12-14T18:08:17+01:00 END ./assets/enable-cma-monitoring.sh rc=0 took 12s
+===== 2026-12-14T18:08:17+01:00 START ./assets/install-kafka.sh
+===== 2026-12-14T18:08:47+01:00 END ./assets/install-kafka.sh rc=0 took 30s
+===== 2026-12-14T18:08:47+01:00 START ./assets/deploy-functions.sh
+===== 2026-12-14T18:12:50+01:00 END ./assets/deploy-functions.sh rc=0 took 243s
+### up
+1 interceptor
+1 keda-admission-webhooks
+1 keda-metrics-apiserver
+1 keda-operator
+(4 series)
+### functions
+NAMESPACE        NAME                                                 SCALETARGETKIND      SCALETARGETNAME                 MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+faas-demo-2      scaledobject.keda.sh/http-fn                         apps/v1.Deployment   http-fn                         0     3     True    False    False      False    external-push                     40s
+faas-demo        scaledobject.keda.sh/kafka-fn-kafka                  apps/v1.Deployment   kafka-fn                        0     5     True    True     False      False    kafka                             2m5s
+openshift-keda   scaledobject.keda.sh/keda-add-ons-http-interceptor   apps/v1.Deployment   keda-add-ons-http-interceptor   1     50    True    False    False      False    external                          5m14s
+
+NAMESPACE     NAME                                    TARGETWORKLOAD               TARGETSERVICE   MINREPLICAS   MAXREPLICAS   AGE   READY
+faas-demo-2   httpscaledobject.http.keda.sh/http-fn   apps/v1/Deployment/http-fn   http-fn:80      0             3             40s   True
+### ./assets/make-http-traffic.sh 3
+200 2.258014s
+200 0.002815s
+200 0.002802s
+Watch scaling with:
+  oc get pods -n faas-demo-2 -w
+  ./query-prom.sh 'interceptor_request_count_total{route_name="http-fn"}'
+### ./assets/make-kafka-traffic.sh 30
+pod "kafka-producer" deleted from faas-kafka namespace
+Produced 30 messages. Watch scale-up with:
+  oc get pods -n faas-demo -w
+  ./query-prom.sh 'keda_scaler_metrics_value{scaledObject="kafka-fn-kafka"}'
+### consumer group
+TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG
+demo-topic 0 10 10 0
+demo-topic 1 10 10 0
+demo-topic 2 10 10 0
+### external metric
+{"kind":"ExternalMetricValueList","apiVersion":"external.metrics.k8s.io/v1beta1","metadata":{},"items":[{"metricName":"s0-kafka-demo-topic","metricLabels":null,"timestamp":"2026-12-14T17:14:04Z","value":"0"}]}
+
+### raw /metrics keda-operator (keda_scaler_metrics_value)
+keda_scaler_metrics_value{metric="s0-http-faas-demo-2_002Fhttp-fn",namespace="faas-demo-2",scaledObject="http-fn",scaler="externalPushScaler",triggerIndex="0",type="scaledobject"} 1
+keda_scaler_metrics_value{metric="s0-http-openshift-keda_002Fkeda-add-ons-http-interceptor",namespace="openshift-keda",scaledObject="keda-add-ons-http-interceptor",scaler="externalScaler",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_metrics_value{metric="s0-kafka-demo-topic",namespace="faas-demo",scaledObject="kafka-fn-kafka",scaler="kafkaScaler",triggerIndex="0",type="scaledobject"} 0
+### events
+95s         Normal   KEDAScaleTargetDeactivated   scaledobject/http-fn   Deactivated apps/v1.Deployment faas-demo-2/http-fn from 1 to 0
+44s         Normal   KEDAScaleTargetActivated     scaledobject/http-fn   Scaled apps/v1.Deployment faas-demo-2/http-fn from 0 to 1, triggered by s0-http-faas-demo-2_002Fhttp-fn

@@ -1,0 +1,8 @@
+# E10c 2026-12-14T11:13:03+01:00: option B, cluster-wide identity (thanos-querier pod SA via query-prom.sh, port 9090 inside pod) filtering on exported_namespace / route_namespace
+### keda_scaler_metrics_value{exported_namespace=~"faas-demo|faas-demo-2"}
+             0  __name__=keda_scaler_metrics_value,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo,instance=10.128.0.53:8080,job=keda-operator,metric=s0-kafka-demo-topic,namespace=openshift-keda,pod=keda-operator-74589d6b58-48b8m,prometheus=openshift-monitoring/k8s,scaledObject=kafka-fn-kafka,scaler=kafkaScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+             0  __name__=keda_scaler_metrics_value,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo-2,instance=10.128.0.53:8080,job=keda-operator,metric=s0-http-faas-demo-2_002Fhttp-fn,namespace=openshift-keda,pod=keda-operator-74589d6b58-48b8m,prometheus=openshift-monitoring/k8s,scaledObject=http-fn,scaler=externalPushScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+(2 series)
+### sum by (route_namespace, route_name) (interceptor_request_count_total{route_namespace=~"faas-demo|faas-demo-2"})
+            61  route_name=http-fn,route_namespace=faas-demo-2
+(1 series)

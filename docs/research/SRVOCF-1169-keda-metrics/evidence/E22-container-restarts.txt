@@ -1,0 +1,92 @@
+# E22 2026-12-19: container restarts of a function in Prometheus (kube-state-metrics), and what is left at zero replicas
+# Test: kafka-fn user-container memory limit set to 6Mi (oc set resources), then ./assets/make-kafka-traffic.sh 20000.
+# Reverted afterwards (resources removed, func default {}). Labels endpoint/job/prometheus/service/uid kept as returned.
+
+## 2026-12-19T15:25:39+01:00 kafka-fn user-container memory limit 6Mi, 20000 messages
+NAME                       READY   STATUS             RESTARTS      AGE
+kafka-fn-67456d545-65dxk   1/2     CrashLoopBackOff   4 (28s ago)   2m
+kafka-fn-67456d545-l485q   2/2     Running            4 (80s ago)   2m
+kafka-fn-67456d545-n9dsd   1/2     CrashLoopBackOff   4 (12s ago)   4m13s
+### kube_pod_container_status_restarts_total{namespace="faas-demo"}
+             0  __name__=kube_pod_container_status_restarts_total,container=kafka-runtime,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=8f77adfb-7b38-4c4a-a823-8727af6516af
+             0  __name__=kube_pod_container_status_restarts_total,container=kafka-runtime,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f
+             0  __name__=kube_pod_container_status_restarts_total,container=kafka-runtime,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=d13161ce-40c0-406d-88a0-c1685df58848
+             3  __name__=kube_pod_container_status_restarts_total,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=8f77adfb-7b38-4c4a-a823-8727af6516af
+             3  __name__=kube_pod_container_status_restarts_total,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f
+             3  __name__=kube_pod_container_status_restarts_total,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=d13161ce-40c0-406d-88a0-c1685df58848
+(6 series)
+
+### kube_pod_container_status_last_terminated_reason{namespace="faas-demo"}
+             1  __name__=kube_pod_container_status_last_terminated_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk,prometheus=openshift-monitoring/k8s,reason=OOMKilled,service=kube-state-metrics,uid=8f77adfb-7b38-4c4a-a823-8727af6516af
+             1  __name__=kube_pod_container_status_last_terminated_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,reason=Error,service=kube-state-metrics,uid=ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f
+             1  __name__=kube_pod_container_status_last_terminated_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,reason=OOMKilled,service=kube-state-metrics,uid=d13161ce-40c0-406d-88a0-c1685df58848
+(3 series)
+
+### kube_pod_container_status_last_terminated_exitcode{namespace="faas-demo"}
+           137  __name__=kube_pod_container_status_last_terminated_exitcode,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=8f77adfb-7b38-4c4a-a823-8727af6516af
+           137  __name__=kube_pod_container_status_last_terminated_exitcode,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f
+           137  __name__=kube_pod_container_status_last_terminated_exitcode,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,service=kube-state-metrics,uid=d13161ce-40c0-406d-88a0-c1685df58848
+(3 series)
+
+### kube_pod_container_status_waiting_reason{namespace="faas-demo"}
+             1  __name__=kube_pod_container_status_waiting_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk,prometheus=openshift-monitoring/k8s,reason=CrashLoopBackOff,service=kube-state-metrics,uid=8f77adfb-7b38-4c4a-a823-8727af6516af
+             1  __name__=kube_pod_container_status_waiting_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,reason=CrashLoopBackOff,service=kube-state-metrics,uid=ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f
+             1  __name__=kube_pod_container_status_waiting_reason,container=user-container,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,reason=CrashLoopBackOff,service=kube-state-metrics,uid=d13161ce-40c0-406d-88a0-c1685df58848
+(3 series)
+
+### sum by (namespace, container) (kube_pod_container_status_restarts_total{namespace="faas-demo", pod=~"kafka-fn-.*"})
+             0  container=kafka-runtime,namespace=faas-demo
+             9  container=user-container,namespace=faas-demo
+(2 series)
+
+## 2026-12-19T15:25:57+01:00 limit removed (reverted to func default resources {})
+
+## 2026-12-19T15:29:06+01:00 kafka-fn at zero replicas
+replicas=0
+### kube_pod_container_status_restarts_total{namespace="faas-demo"}
+(0 series)
+
+### max by (namespace, pod, container) (max_over_time(kube_pod_container_status_restarts_total{namespace="faas-demo"}[30m]))
+             0  container=kafka-runtime,namespace=faas-demo,pod=kafka-fn-55678f6787-2s9fr
+             0  container=kafka-runtime,namespace=faas-demo,pod=kafka-fn-55678f6787-jkslb
+             0  container=kafka-runtime,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk
+             0  container=kafka-runtime,namespace=faas-demo,pod=kafka-fn-67456d545-l485q
+             0  container=kafka-runtime,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd
+             0  container=user-container,namespace=faas-demo,pod=kafka-fn-55678f6787-2s9fr
+             0  container=user-container,namespace=faas-demo,pod=kafka-fn-55678f6787-jkslb
+             4  container=user-container,namespace=faas-demo,pod=kafka-fn-67456d545-65dxk
+             4  container=user-container,namespace=faas-demo,pod=kafka-fn-67456d545-l485q
+             4  container=user-container,namespace=faas-demo,pod=kafka-fn-67456d545-n9dsd
+(10 series)
+
+### sum by (namespace, reason) (max_over_time(kube_pod_container_status_last_terminated_reason{namespace="faas-demo"}[30m]))
+             2  namespace=faas-demo,reason=Error
+             3  namespace=faas-demo,reason=OOMKilled
+(2 series)
+
+### max_over_time(container_memory_working_set_bytes{namespace="faas-demo",container="user-container"}[30m])
+      11440128  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-pod33ccb1ef_8d49_4fb3_8d29_d1ae9a359ff1.slice/crio-e3d34b3ea3b90a0c29fa527d023a4ca458a0f050581ac3247aab0e1a9907fc7c.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.149:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-55678f6787-lcptg_faas-demo_33ccb1ef-8d49-4fb3-8d29-d1ae9a359ff1_0,namespace=faas-demo,node=ip-10-0-1-149.ec2.internal,pod=kafka-fn-55678f6787-lcptg,prometheus=openshift-monitoring/k8s,service=kubelet
+       5120000  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-pod41d77393_a0cc_48d5_9cb8_c02c41de7bf0.slice/crio-64c8b972a6bbc9867eb1f61d6cbb4fb3a7164086d767d4cb29e2f605875758c4.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.58:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-55678f6787-2s9fr_faas-demo_41d77393-a0cc-48d5-9cb8-c02c41de7bf0_0,namespace=faas-demo,node=ip-10-0-1-58.ec2.internal,pod=kafka-fn-55678f6787-2s9fr,prometheus=openshift-monitoring/k8s,service=kubelet
+      11837440  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-podebbec6a6_b993_46c7_a612_0cb1cc7625fc.slice/crio-b3636c6635cafb7484751232900a3854ac19c31981009288a0021bb2105d5358.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.58:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-55678f6787-jkslb_faas-demo_ebbec6a6-b993-46c7-a612-0cb1cc7625fc_0,namespace=faas-demo,node=ip-10-0-1-58.ec2.internal,pod=kafka-fn-55678f6787-jkslb,prometheus=openshift-monitoring/k8s,service=kubelet
+      11132928  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-podef8d03c5_29d4_4def_a4ac_10fb76adb346.slice/crio-bad0d8e36d3d25763405196c957025ce5da94236aae60df873aed1a95b01c2c1.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.58:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-55678f6787-99ccm_faas-demo_ef8d03c5-29d4-4def-a4ac-10fb76adb346_0,namespace=faas-demo,node=ip-10-0-1-58.ec2.internal,pod=kafka-fn-55678f6787-99ccm,prometheus=openshift-monitoring/k8s,service=kubelet
+       5124096  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-podd13161ce_40c0_406d_88a0_c1685df58848.slice/crio-4a6be41088731b79d46223c9f57f2a8dc474fd6c70fac8e039f91ba376582758.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.149:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-67456d545-n9dsd_faas-demo_d13161ce-40c0-406d-88a0-c1685df58848_4,namespace=faas-demo,node=ip-10-0-1-149.ec2.internal,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,service=kubelet
+       5959680  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-podd13161ce_40c0_406d_88a0_c1685df58848.slice/crio-82a18315dc65b25dc6f04e196ba9acc08e3acae2d2413ad743837b68613f7de2.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.149:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-67456d545-n9dsd_faas-demo_d13161ce-40c0-406d-88a0-c1685df58848_0,namespace=faas-demo,node=ip-10-0-1-149.ec2.internal,pod=kafka-fn-67456d545-n9dsd,prometheus=openshift-monitoring/k8s,service=kubelet
+       5111808  container=user-container,endpoint=https-metrics,id=/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-poded2bd1f3_5f0a_42d5_bbd9_ae6bf76c291f.slice/crio-b883ce67dc0a416a008020821023296444e6ee26dbfb950dbdd1a245f0ea57e3.scope,image=default-route-openshift-image-registry.apps.rosa.hbv2j-wbygr-87y.qktx.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:9153e08cfbb07663f630c3c9426b6def23f5f3ddbabb9f9c1a64e6843c3b7fe1,instance=10.0.1.58:10250,job=kubelet,metrics_path=/metrics/cadvisor,name=k8s_user-container_kafka-fn-67456d545-l485q_faas-demo_ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f_4,namespace=faas-demo,node=ip-10-0-1-58.ec2.internal,pod=kafka-fn-67456d545-l485q,prometheus=openshift-monitoring/k8s,service=kubelet
+(7 series)
+
+### oc get events -n faas-demo --field-selector reason=BackOff
+LAST SEEN   TYPE      REASON    OBJECT                         MESSAGE
+3m55s       Warning   BackOff   pod/kafka-fn-67456d545-65dxk   Back-off restarting failed container user-container in pod kafka-fn-67456d545-65dxk_faas-demo(8f77adfb-7b38-4c4a-a823-8727af6516af)
+3m25s       Warning   BackOff   pod/kafka-fn-67456d545-l485q   Back-off restarting failed container user-container in pod kafka-fn-67456d545-l485q_faas-demo(ed2bd1f3-5f0a-42d5-bbd9-ae6bf76c291f)
+3m38s       Warning   BackOff   pod/kafka-fn-67456d545-n9dsd   Back-off restarting failed container user-container in pod kafka-fn-67456d545-n9dsd_faas-demo(d13161ce-40c0-406d-88a0-c1685df58848)
+
+## 2026-12-19T15:29:27+01:00 spec vs ready replicas during the crash loop, 60 s steps, times in UTC (14:24 to 14:26 UTC = 15:24 to 15:26 local)
+### query_range kube_deployment_spec_replicas / kube_deployment_status_replicas_ready {deployment=kafka-fn}
+kube_deployment_spec_replicas           14:21=1 14:22=1 14:23=1 14:24=3 14:25=3 14:26=3 14:27=0 14:28=0 14:29=0
+kube_deployment_status_replicas_ready   14:21=1 14:22=1 14:23=1 14:24=0 14:25=0 14:26=0 14:27=0 14:28=0 14:29=0
+
+## 2026-12-19 later: mapping pods to the function by the pod name pattern <deployment>-<hash>-<suffix>
+### sum(max_over_time(kube_pod_container_status_restarts_total{namespace="faas-demo", pod=~"kafka-fn-[^-]+-[^-]+"}[3h]))
+            12   (3 crash-looped pods x 4 restarts)
+### count(max_over_time(kube_pod_container_status_restarts_total{namespace="faas-demo", pod=~"kafka-[^-]+-[^-]+"}[3h]))   (pattern for a function named "kafka")
+(0 series)   (does not match kafka-fn's pods, PromQL regexes are anchored)

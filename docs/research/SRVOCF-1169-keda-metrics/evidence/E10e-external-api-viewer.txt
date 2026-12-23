@@ -1,0 +1,13 @@
+# E10e 2026-12-14T11:13:38+01:00: external metrics API with fn-viewer token (view in faas-demo)
+### oc --token=<viewer> get --raw /apis/external.metrics.k8s.io/v1beta1/namespaces/faas-demo/s0-kafka-demo-topic?labelSelector=...
+Error from server (Forbidden): s0-kafka-demo-topic.external.metrics.k8s.io is forbidden: User "system:serviceaccount:faas-demo:fn-viewer" cannot list resource "s0-kafka-demo-topic" in API group "external.metrics.k8s.io" in the namespace "faas-demo"
+
+### core metrics API with viewer
+{"kind":"PodMetricsList","apiVersion":"metrics.k8s.io/v1beta1","metadata":{},"items":[]}
+
+### events with viewer
+7m58s       Normal   KEDAScaleTargetActivated     scaledobject/kafka-fn-kafka   Scaled apps/v1.Deployment faas-demo/kafka-fn from 0 to 1, triggered by s0-kafka-demo-topic
+5m58s       Normal   KEDAScaleTargetDeactivated   scaledobject/kafka-fn-kafka   Deactivated apps/v1.Deployment faas-demo/kafka-fn from 1 to 0
+### which ClusterRoles grant external.metrics.k8s.io
+keda-external-metrics-reader ['*']
+system:controller:horizontal-pod-autoscaler ['get', 'list', 'watch']

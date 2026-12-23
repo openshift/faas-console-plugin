@@ -1,0 +1,44 @@
+# E13 background facts 2026-12-16T13:24:03+01:00, OCP 4.22.25
+## platform Prometheus k8s: serviceMonitorNamespaceSelector / podMonitorNamespaceSelector / retention
+{"matchLabels":{"openshift.io/cluster-monitoring":"true"}}
+{"matchLabels":{"openshift.io/cluster-monitoring":"true"}}
+retention=15d retentionSize=
+## which job produces which series
+container_cpu_usage_seconds_total:            463  job=kubelet (1 series) 
+container_memory_working_set_bytes:            553  job=kubelet (1 series) 
+kube_pod_labels:             97  job=kube-state-metrics (1 series) 
+kube_horizontalpodautoscaler_status_current_replicas:              3  job=kube-state-metrics (1 series) 
+kube_deployment_status_replicas:             37  job=kube-state-metrics (1 series) 
+keda_scaler_metrics_value:              4  job=keda-operator (1 series) 
+interceptor_request_count_total:              1  job=keda-add-ons-http-interceptor-metrics (1 series) 
+## kube-state-metrics version
+quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:f7fd03e6ff41a763f7774780b49ee55d02b4be932171f3eadf9a5da02989b308 quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:fe804411633aefea64edd66dcb2d0b633cc8427a8ac8579e7b5165ee68090455 quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:fe804411633aefea64edd66dcb2d0b633cc8427a8ac8579e7b5165ee68090455
+             1  __name__=kube_state_metrics_build_info,branch=HEAD,client_go_version=v0.34.3,container=kube-rbac-proxy-self,endpoint=https-self,goarch=amd64,goos=linux,goversion=go1.26.10 (Red Hat 1.26.10-1.el9_8) X:strictfipsruntime,instance=10.129.0.16:9443,job=kube-state-metrics,namespace=openshift-monitoring,pod=kube-state-metrics-944488c75-7zppd,prometheus=openshift-monitoring/k8s,revision=b77f7bc5,service=kube-state-metrics,tags=strictfipsruntime,version=v2.18.0
+(1 series)
+## event TTL (kube-apiserver config)
+Error from server (NotFound): configmaps "config" not found
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json,sys; d=json.load(sys.stdin); print('event-ttl', d.get('apiServerArguments',{}).get('event-ttl'))
+                       ~~~~~~~~~^^^^^^^^^^^
+  File "/home/linuxbrew/.linuxbrew/Cellar/python@3.15/3.15.3/lib/python3.15/json/__init__.py", line 306, in load
+    return loads(fp.read(),
+        cls=cls, object_hook=object_hook,
+        parse_float=parse_float, parse_int=parse_int,
+        parse_constant=parse_constant, object_pairs_hook=object_pairs_hook,
+        array_hook=array_hook, **kw)
+  File "/home/linuxbrew/.linuxbrew/Cellar/python@3.15/3.15.3/lib/python3.15/json/__init__.py", line 371, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/home/linuxbrew/.linuxbrew/Cellar/python@3.15/3.15.3/lib/python3.15/json/decoder.py", line 358, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/linuxbrew/.linuxbrew/Cellar/python@3.15/3.15.3/lib/python3.15/json/decoder.py", line 376, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+## oldest event in cluster vs now
+2026-12-16T09:49:59Z
+2026-12-16T12:24:24Z
+## UWM
+Error from server (NotFound): configmaps "cluster-monitoring-config" not found
+No resources found in openshift-user-workload-monitoring namespace.

@@ -1,0 +1,37 @@
+# E26 2026-12-21T11:03:18+01:00: how OpenShift scrapes its own exporters that report about other namespaces, vs CMA's ServiceMonitors
+### honorLabels per endpoint
+openshift-monitoring/kube-state-metrics port=https-main path= honorLabels=true
+openshift-monitoring/kube-state-metrics port=https-self path= honorLabels=
+openshift-monitoring/kubelet port=https-metrics path= honorLabels=true
+openshift-monitoring/kubelet port=https-metrics path=/metrics/cadvisor honorLabels=true
+openshift-monitoring/kubelet port=https-metrics path=/metrics/probes honorLabels=true
+openshift-monitoring/kubelet port=https-metrics path= honorLabels=
+openshift-keda/keda-add-ons-http-interceptor: honorLabels= metricRelabelings=
+openshift-keda/keda-admission-webhooks: honorLabels= metricRelabelings=
+openshift-keda/keda-metrics-apiserver: honorLabels= metricRelabelings=
+openshift-keda/keda-operator: honorLabels= metricRelabelings=
+# (the interceptor ServiceMonitor is the one added by assets/enable-cma-monitoring.sh; CMA ships none)
+
+### KedaController CRD: fields about monitoring/relabeling
+monitors
+# ('monitors' is the Ceph volume field in the pod volume schema; the KedaController has no ServiceMonitor relabeling or honorLabels setting)
+
+### Upstream KEDA helm chart (kedacore/charts keda/values.yaml): ServiceMonitor relabelings / metricRelabelings are user-configurable
+768:      metricRelabelings: []
+793:      metricRelabelings: []
+824:      metricRelabelings: []
+
+### CMO config for kube-state-metrics (pkg/manifests/types.go)
+# release-4.22: KubeStateMetricsConfig has nodeSelector, resources, tolerations, topologySpreadConstraints; no label option
+type KubeStateMetricsConfig struct {
+	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
+	Resources *v1.ResourceRequirements `json:"resources,omitempty"`
+	Tolerations []v1.Toleration `json:"tolerations,omitempty"`
+	TopologySpreadConstraints []v1.TopologySpreadConstraint `json:"topologySpreadConstraints,omitempty"`
+}
+# main: adds additionalResourceLabels, 'Currently, only jobs and cronjobs resources are supported due to cardinality concerns.'
+
+### ServiceMonitor CRD on the cluster: podTargetLabels (copies pod labels onto scraped series, usable by func's own ServiceMonitor for function metrics)
+DESCRIPTION:
+    podTargetLabels defines the labels which are transferred from the
+    associated Kubernetes `Pod` object onto the ingested metrics.
