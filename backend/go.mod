@@ -17,7 +17,7 @@ require (
 )
 
 require (
-	github.com/openshift/api v0.0.0-20261218162120-4e7beddeee61
+	github.com/openshift/api v0.0.0-20261222181903-40a487067b99
 	github.com/openshift/client-go v0.0.0-20261218164314-e5b10d028de2
 )
 
