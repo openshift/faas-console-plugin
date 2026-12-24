@@ -3588,7 +3588,7 @@ __metadata:
     globals: "npm:17.15.0"
     husky: "npm:9.1.7"
     i18next: "npm:26.7.2"
-    i18next-cli: "npm:1.99.1"
+    i18next-cli: "npm:1.99.2"
     jsdom: "npm:29.1.1"
     msw: "npm:2.15.0"
     prettier: "npm:3.10.3"
@@ -5352,9 +5352,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next-cli@npm:1.99.1":
-  version: 1.99.1
-  resolution: "i18next-cli@npm:1.99.1"
+"i18next-cli@npm:1.99.2":
+  version: 1.99.2
+  resolution: "i18next-cli@npm:1.99.2"
   dependencies:
     "@croct/json5-parser": "npm:^0.2.2"
     "@formatjs/icu-messageformat-parser": "npm:^3.5.23"
@@ -5380,7 +5380,7 @@ __metadata:
     yocto-spinner: "npm:^1.2.2"
   bin:
     i18next-cli: dist/esm/cli.js
-  checksum: 10c0/5f15c196eb47f5c8c2c7c8fcc3bebfc49f96c4a75385f132ffc631d203c903a0f316c37647dcb64ef0afa6f54156a107a147409d116ae59a5e871a320e28ca7e
+  checksum: 10c0/f859c796a47c3a2f680e5e111b885fddf44e80a0efa33ca9f3c40d4397c2399af8c7bf1ee1bafe2450ff90ff5b0ed907996b38c6ff052243a3ea7b9084c7cdb7
   languageName: node
   linkType: hard
 
