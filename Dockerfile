@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi9/nodejs-24:latest@sha256:7a5857ba446493c4df087b4fc1c60fa15232836b1eedd3f566615ca42106c4c3 AS nodebuilder
+FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi9/nodejs-24:latest@sha256:16e7d1ce92cf234071443de9794ed6d78b8fc84cf02a997796f489853159a557 AS nodebuilder
 USER root
 
 WORKDIR /usr/src/app
