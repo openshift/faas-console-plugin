@@ -27,7 +27,7 @@ describe('SetupGuide', () => {
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Connect GitHub')).toBeInTheDocument();
-    expect(screen.getByText('Create a namespace and secret')).toBeInTheDocument();
+    expect(screen.getByText('Create a project and secret')).toBeInTheDocument();
     expect(screen.getByText('Create a function')).toBeInTheDocument();
     expect(screen.getByText('Edit and redeploy')).toBeInTheDocument();
   });

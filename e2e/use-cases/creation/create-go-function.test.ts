@@ -1,21 +1,17 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { Request } from '@playwright/test';
 import { navigateToCreatePage } from '../../helpers/navigation';
-import {
-  deleteFunction,
-  ensureNamespace,
-  simulateGitHubActionsDeploy,
-} from '../../helpers/cluster';
+import { deleteFunction, ensureProject, simulateGitHubActionsDeploy } from '../../helpers/cluster';
 
 const FUNC_NAME = 'test-func';
-const NAMESPACE = 'create-test';
+const PROJECT = 'create-test';
 const BRANCH = 'main';
 const RUNTIME = 'go';
 const REGISTRY_PREFIX = 'image-registry.openshift-image-registry.svc:5000/';
 
 test.describe('Create go function', () => {
   test.afterEach(async ({ page }) => {
-    await deleteFunction(page, FUNC_NAME, NAMESPACE);
+    await deleteFunction(page, FUNC_NAME, PROJECT);
   });
 
   test('user creates a go function and is redirected to the overview', async ({ page }) => {
@@ -29,8 +25,8 @@ test.describe('Create go function', () => {
       }
     });
 
-    await test.step('ensure namespace exists', async () => {
-      await ensureNamespace(page, NAMESPACE);
+    await test.step('ensure project exists', async () => {
+      await ensureProject(page, PROJECT);
     });
 
     await test.step('navigate to the create page', async () => {
@@ -45,7 +41,7 @@ test.describe('Create go function', () => {
       await expect(page.locator('#name')).toBeVisible();
       await expect(page.locator('#runtime')).toBeVisible();
       await expect(page.locator('#registry')).toBeVisible();
-      await expect(page.locator('#namespace')).toBeVisible();
+      await expect(page.locator('#project')).toBeVisible();
     });
 
     await test.step('verify submit button is disabled with empty form', async () => {
@@ -65,12 +61,12 @@ test.describe('Create go function', () => {
       await page.locator('#branch').fill(BRANCH);
       await page.locator('#name').fill(FUNC_NAME);
       await page.locator('#runtime').selectOption(RUNTIME);
-      await page.locator('#namespace').fill(NAMESPACE);
+      await page.locator('#project').selectOption(PROJECT);
     });
 
-    await test.step('verify namespace updates the registry field', async () => {
+    await test.step('verify project updates the registry field', async () => {
       const registry = page.locator('#registry');
-      await expect(registry).toHaveValue(`${REGISTRY_PREFIX}${NAMESPACE}`);
+      await expect(registry).toHaveValue(`${REGISTRY_PREFIX}${PROJECT}`);
       await expect(registry).toBeDisabled();
     });
 
@@ -89,7 +85,7 @@ test.describe('Create go function', () => {
     });
 
     await test.step('simulate GitHub Actions deployment', async () => {
-      await simulateGitHubActionsDeploy(page, FUNC_NAME, NAMESPACE, RUNTIME);
+      await simulateGitHubActionsDeploy(page, FUNC_NAME, PROJECT, RUNTIME);
     });
 
     await test.step('verify function shows as deployed in the UI', async () => {

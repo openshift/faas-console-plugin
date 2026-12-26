@@ -1,7 +1,7 @@
 import { rm } from 'fs/promises';
 import * as path from 'path';
 import { nodeFunctionFiles, resetFakeGithub, seedRepo } from './helpers/fakegithub';
-import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE } from './helpers/constants';
+import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT } from './helpers/constants';
 
 // Force a fresh login on every run to avoid stale CSRF tokens when switching clusters.
 export default async function globalSetup() {
@@ -14,6 +14,6 @@ export default async function globalSetup() {
     PRESEEDED_FUNC_NAME,
     'main',
     ['serverless-function'],
-    nodeFunctionFiles(PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE),
+    nodeFunctionFiles(PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT),
   );
 }

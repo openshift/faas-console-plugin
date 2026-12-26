@@ -3,13 +3,13 @@ import { FunctionMetadata } from '../types';
 export function functionMetadata({
   repoName = 'my-func',
   name = repoName,
-  namespace = 'demo',
+  project = 'demo',
   runtime = 'go',
   error,
 }: {
   repoName?: string;
   name?: string;
-  namespace?: string;
+  project?: string;
   runtime?: string;
   error?: string;
 } = {}): FunctionMetadata {
@@ -19,7 +19,7 @@ export function functionMetadata({
     repoURL: `https://github.com/twoGiants/${repoName}`,
     defaultBranch: 'main',
     name,
-    namespace,
+    namespace: project,
     runtime,
     source: 'repo',
     error,

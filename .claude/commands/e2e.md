@@ -74,7 +74,7 @@ Start by reading `docs/TESTING.md` (E2e Conventions section) for the full refere
 
    **Namespaces:**
    - Use distinct namespaces per test group to avoid cluster state collisions (e.g., `create-test`, `delete-test`)
-   - Call `ensureNamespace(page, NAMESPACE)` before any K8s operations
+   - Call `ensureProject(page, PROJECT)` before any K8s operations
 
    **Multi-step tests:** use `test.step()`:
    ```typescript
@@ -115,7 +115,7 @@ Start by reading `docs/TESTING.md` (E2e Conventions section) for the full refere
       - "strict mode violation" -- add `exact: true` or use a more specific locator
       - "element not found" -- check `browser_snapshot` for the actual role/name
       - Click intercepted by overlay -- use `evaluate((el: HTMLElement) => el.click())`
-      - Namespace "is being terminated" -- `ensureNamespace` handles this automatically (waits for termination)
+      - Namespace "is being terminated" -- `ensureProject` handles this automatically (waits for termination)
       - Operator install timeout -- the Serverless operator takes several minutes on first install
 
 7. **Iterate** until all tests pass. Run the full suite once at the end:

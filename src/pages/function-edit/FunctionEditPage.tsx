@@ -137,7 +137,7 @@ function useFunctionEditPage(): FunctionEditPageState {
   const [selectedPath, setSelectedPath] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
 
-  const [namespace] = useActiveNamespace();
+  const [project] = useActiveNamespace();
 
   const originalByPath = new Map(originalFiles.map((f) => [f.path, f]));
   const currentPaths = new Set(files.map((f) => f.path));
@@ -164,7 +164,7 @@ function useFunctionEditPage(): FunctionEditPageState {
     async function loadFiles() {
       let repo: { content: FileEntry[]; info: FunctionMetadata };
       try {
-        repo = await resolveRepoContent(repoName!, namespace);
+        repo = await resolveRepoContent(repoName!, project);
       } catch {
         if (!ignore) setIsLoading(false);
         return;
@@ -192,7 +192,7 @@ function useFunctionEditPage(): FunctionEditPageState {
     return () => {
       ignore = true;
     };
-  }, [repoName, namespace]);
+  }, [repoName, project]);
 
   const onFileSelect = (path: string) => {
     setSelectedPath(path);
@@ -284,9 +284,9 @@ function getLanguageFromPath(path: string): Language {
 
 async function resolveRepoContent(
   repoName: string,
-  namespace: string,
+  project: string,
 ): Promise<{ content: FileEntry[]; info: FunctionMetadata }> {
-  const items = await listFunctions(namespace);
+  const items = await listFunctions(project);
   const item = items.find((r) => r.repoName === repoName);
   if (!item) throw new Error(`repository ${repoName} not found`);
 

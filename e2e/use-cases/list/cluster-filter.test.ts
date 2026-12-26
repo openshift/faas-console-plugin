@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToFunctionsList } from '../../helpers/navigation';
-import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE } from '../../helpers/constants';
+import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT } from '../../helpers/constants';
 import { deleteRepoOnFakeGithub, seedRepo } from '../../helpers/fakegithub';
 
 const OTHER_CLUSTER_REPO = 'func-from-other-cluster';
@@ -18,7 +18,7 @@ test.describe('Cluster filter', () => {
         {
           path: 'func.yaml',
           mode: '100644',
-          content: `name: ${OTHER_CLUSTER_REPO}\nruntime: ${RUNTIME}\nnamespace: ${PRESEEDED_FUNC_NAMESPACE}\n`,
+          content: `name: ${OTHER_CLUSTER_REPO}\nruntime: ${RUNTIME}\nnamespace: ${PRESEEDED_FUNC_PROJECT}\n`,
         },
       ],
       { CLUSTER_ID: OTHER_CLUSTER_ID },

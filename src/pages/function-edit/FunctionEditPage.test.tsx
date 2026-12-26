@@ -51,8 +51,8 @@ vi.mock('@openshift-console/dynamic-plugin-sdk', () => {
         </div>
       );
     },
-    useActiveNamespace: sdkTestDoubles.useActiveNamespaceStub,
-    isAllNamespacesKey: sdkTestDoubles.isAllNamespaceKeyFake,
+    useActiveNamespace: sdkTestDoubles.useActiveProjectStub,
+    isAllNamespacesKey: sdkTestDoubles.isAllProjectsKeyFake,
   };
 });
 
@@ -148,7 +148,7 @@ describe('FunctionEditPage', () => {
   });
 
   it('opens func.yaml when runtime is missing (broken func.yaml)', async () => {
-    sdkTestDoubles.setActiveNamespace('#ALL_NS#');
+    sdkTestDoubles.setActiveProject('#ALL_NS#');
     listFunctionsStub({
       responses: [
         {

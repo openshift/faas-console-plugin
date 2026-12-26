@@ -35,14 +35,14 @@ export async function navigateToEditPage(page: Page, repoName?: string): Promise
   }
 }
 
-export async function selectNamespace(page: Page, namespace: string): Promise<void> {
+export async function selectProject(page: Page, project: string): Promise<void> {
   await page.getByRole('button', { name: /^Project: / }).click();
-  await page.getByRole('searchbox', { name: 'Select project...' }).fill(namespace);
-  await page.getByRole('menuitem', { name: namespace, exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Select project...' }).fill(project);
+  await page.getByRole('menuitem', { name: project, exact: true }).click();
   await waitForLoadingComplete(page);
 }
 
-export async function selectAllNamespaces(page: Page): Promise<void> {
+export async function selectAllProjects(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^Project: / }).click();
   await page.getByRole('menuitem', { name: 'All Projects', exact: true }).click();
   await waitForLoadingComplete(page);

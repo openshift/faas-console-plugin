@@ -1,7 +1,13 @@
 import { http, HttpResponse } from 'msw';
 import { BACKEND_API } from '../testing/constants';
 import { server } from '../testing/mswServer';
-import { FileEntry, FunctionMetadata, WorkflowRunRecord } from '../types';
+import {
+  CreateFunctionRequest,
+  FileEntry,
+  FunctionMetadata,
+  K8sKeyedResource,
+  WorkflowRunRecord,
+} from '../types';
 
 // -----------------------------------------------------------------------------
 // Test Doubles ----------------------------------------------------------------
@@ -35,11 +41,11 @@ export function listFunctionsStub(
       const all = url.searchParams.get('all');
       if (all === 'true') return HttpResponse.json(responses);
 
-      const namespace = url.searchParams.get('namespace');
-      if (!namespace)
+      const project = url.searchParams.get('namespace');
+      if (!project)
         return HttpResponse.json({ message: 'namespace can not be empty' }, { status: 400 });
 
-      return HttpResponse.json(responses?.filter((item) => item.namespace === namespace));
+      return HttpResponse.json(responses?.filter((item) => item.namespace === project));
     }),
   );
 }
@@ -152,4 +158,98 @@ export function receiveWorkflowRunEventsStub({
       return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
     }),
   );
+}
+
+export function createFunctionStub({
+  errorResponse,
+  wait,
+}: {
+  errorResponse?: { message: string; status: number };
+  wait?: Promise<void>;
+} = {}): CreateFunctionRequest[] {
+  const requests: CreateFunctionRequest[] = [];
+
+  server.use(
+    http.post(`${BACKEND_API}/api/v1/func/create`, async ({ request }) => {
+      if (errorResponse?.message && errorResponse?.status)
+        return HttpResponse.json(
+          { message: errorResponse?.message },
+          { status: errorResponse.status },
+        );
+
+      if (wait) await wait;
+
+      requests.push((await request.json()) as CreateFunctionRequest);
+      return new HttpResponse(null, { status: 201 });
+    }),
+  );
+
+  return requests;
+}
+
+export function getProjectsStub({
+  projects = [],
+  systemProjects = [],
+  errorResponse,
+  wait,
+}: {
+  projects?: string[];
+  systemProjects?: string[];
+  errorResponse?: { message: string; status: number };
+  wait?: Promise<void>;
+} = {}) {
+  server.use(
+    http.get(`${BACKEND_API}/api/v1/projects`, async () => {
+      if (wait) await wait;
+
+      if (errorResponse?.message && errorResponse?.status)
+        return HttpResponse.json(
+          { message: errorResponse?.message },
+          { status: errorResponse.status },
+        );
+
+      return HttpResponse.json({ projects, systemProjects });
+    }),
+  );
+}
+
+interface KeyedResourcesStubOptions {
+  byProject?: Record<string, K8sKeyedResource[]>;
+  errorResponse?: { message: string; status: number };
+  // Holds the answer for a project until the promise settles.
+  waitFor?: Partial<Record<string, Promise<void>>>;
+}
+
+// Returns the projects requested so far, in order.
+function keyedResourcesStub(
+  resource: 'secrets' | 'configmaps',
+  { byProject = {}, errorResponse, waitFor = {} }: KeyedResourcesStubOptions,
+): string[] {
+  const requested: string[] = [];
+
+  server.use(
+    http.get(`${BACKEND_API}/api/v1/projects/:project/${resource}`, async ({ params }) => {
+      const project = params.project as string;
+      requested.push(project);
+      await waitFor[project];
+
+      if (errorResponse)
+        return HttpResponse.json(
+          { message: errorResponse.message },
+          { status: errorResponse.status },
+        );
+
+      return HttpResponse.json(byProject[project] ?? []);
+    }),
+  );
+
+  return requested;
+}
+
+export function getSecretsStub(options: KeyedResourcesStubOptions = {}): string[] {
+  return keyedResourcesStub('secrets', options);
+}
+
+export function getConfigMapsStub(options: KeyedResourcesStubOptions = {}): string[] {
+  return keyedResourcesStub('configmaps', options);
 }

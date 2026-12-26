@@ -63,3 +63,16 @@ export interface WorkflowRun {
   url?: string;
   error?: AppError;
 }
+
+// The projects the caller can deploy into. System projects are also listed in
+// systemProjects so the UI can warn before deploying there.
+export interface ProjectOptions {
+  projects: string[];
+  systemProjects: string[];
+}
+
+// A Secret or ConfigMap reduced to its name and key names. Values are never sent.
+export interface K8sKeyedResource {
+  name: string;
+  keys: string[];
+}

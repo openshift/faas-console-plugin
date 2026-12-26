@@ -22,7 +22,7 @@ import {
 import { SyncAltIcon } from '@patternfly/react-icons';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { UserAvatar } from '../../common/components/UserAvatar';
 import { AuthContext, AuthProvider } from '../../common/context/AuthProvider';
 import {
@@ -51,16 +51,9 @@ export default function FunctionsListPage() {
 
 function FunctionsListPageContent() {
   const { t } = useTranslation('plugin__console-functions-plugin');
-  const {
-    functions,
-    loaded,
-    refreshing,
-    onEdit,
-    onRefresh,
-    isAuthenticated,
-    errors,
-    showNamespace,
-  } = useFunctionListPage();
+  const navigate = useNavigate();
+  const { functions, loaded, refreshing, onEdit, onRefresh, isAuthenticated, errors, showProject } =
+    useFunctionListPage();
 
   return (
     <>
@@ -93,18 +86,13 @@ function FunctionsListPageContent() {
             <Toolbar>
               <ToolbarContent>
                 <ToolbarItem>
-                  {!isAuthenticated ? (
-                    <Button variant="primary" isDisabled>
-                      {t('Create new function')}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      component={(props) => <Link {...props} to="/faas/create" />}
-                    >
-                      {t('Create new function')}
-                    </Button>
-                  )}
+                  <Button
+                    variant="primary"
+                    onClick={() => navigate('/faas/create')}
+                    isDisabled={!isAuthenticated}
+                  >
+                    {t('Create new function')}
+                  </Button>
                 </ToolbarItem>
                 <ToolbarItem variant="separator" />
                 <ToolbarItem>
@@ -120,7 +108,7 @@ function FunctionsListPageContent() {
                 </ToolbarItem>
               </ToolbarContent>
             </Toolbar>
-            <FunctionTable functions={functions} onEdit={onEdit} showNamespace={showNamespace} />
+            <FunctionTable functions={functions} onEdit={onEdit} showProject={showProject} />
           </>
         )}
       </PageSection>
@@ -136,15 +124,15 @@ function useFunctionListPage(): {
   onRefresh: () => void;
   isAuthenticated: boolean;
   errors: string[];
-  showNamespace: boolean;
+  showProject: boolean;
 } {
   const { isAuthenticated, user } = useContext(AuthContext);
   const navigate = useNavigate();
-  const [namespace] = useActiveNamespace();
+  const [project] = useActiveNamespace();
   const [refreshKey, setRefreshKey] = useState(0);
 
   const { functions, loaded, refreshing, errors } = useFunctions(
-    namespace,
+    project,
     isAuthenticated ? user?.name : undefined,
     refreshKey,
   );
@@ -164,12 +152,12 @@ function useFunctionListPage(): {
     onRefresh,
     isAuthenticated,
     errors: errors ?? [],
-    showNamespace: isAllNamespacesKey(namespace),
+    showProject: isAllNamespacesKey(project),
   };
 }
 
 function useFunctions(
-  namespace: string,
+  project: string,
   authUserName?: string,
   refreshKey?: number,
 ): {
@@ -179,19 +167,19 @@ function useFunctions(
   errors?: string[];
 } {
   // Source 1: function metadata list from the backend. Provides repo identity
-  // (owner, repoName), func.yaml fields (name, namespace, runtime), and
+  // (owner, repoName), func.yaml fields (name, project, runtime), and
   // repo-level errors (broken func.yaml). This is the foundation that cluster
   // and workflow data enrich.
   const [functionMetadataList, setFunctionMetadataList] = useState<FunctionMetadata[]>([]);
   const [listLoaded, setListLoaded] = useState(false);
   const [listError, setListError] = useState<string>();
-  const [prevNamespace, setPrevNamespace] = useState(namespace);
+  const [prevProject, setPrevProject] = useState(project);
   const [prevAuthUserName, setPrevAuthUserName] = useState(authUserName);
   const [prevRefreshKey, setPrevRefreshKey] = useState(refreshKey);
   const [refreshing, setRefreshing] = useState(false);
 
-  if (namespace !== prevNamespace || authUserName !== prevAuthUserName) {
-    setPrevNamespace(namespace);
+  if (project !== prevProject || authUserName !== prevAuthUserName) {
+    setPrevProject(project);
     setPrevAuthUserName(authUserName);
     setFunctionMetadataList([]);
     setListLoaded(false);
@@ -215,7 +203,7 @@ function useFunctions(
       }
 
       try {
-        const list = await getFunctionMetadataList(namespace);
+        const list = await getFunctionMetadataList(project);
         if (!ignore) {
           setFunctionMetadataList(list);
           setListLoaded(true);
@@ -234,21 +222,22 @@ function useFunctions(
     return () => {
       ignore = true;
     };
-  }, [authUserName, namespace, refreshKey]);
+  }, [authUserName, project, refreshKey]);
 
   const initialFunctions: Map<string, Function> = useMemo(() => {
     const result = new Map<string, Function>();
     functionMetadataList.forEach((item) => {
-      result.set(functionKey(item), {
+      const fn: Function = {
         owner: item.owner,
         repoName: item.repoName,
         name: item.name,
-        namespace: item.namespace,
+        project: item.namespace,
         runtime: item.runtime,
         source: item.source,
         status: { cluster: { status: 'NotDeployed' }, workflow: { status: 'None' } },
         error: item.error,
-      });
+      };
+      result.set(functionKey(fn), fn);
     });
     return result;
   }, [functionMetadataList]);
@@ -263,9 +252,12 @@ function useFunctions(
   );
 
   const [ksvcConfig, depConfig] = useMemo(() => {
-    const ns = isAllNamespacesKey(namespace) ? undefined : namespace;
-    return [newKsvcWatchConfig(functionNames, ns), newDeploymentWatchConfig(functionNames, ns)];
-  }, [functionNames, namespace]);
+    const watched = isAllNamespacesKey(project) ? undefined : project;
+    return [
+      newKsvcWatchConfig(functionNames, watched),
+      newDeploymentWatchConfig(functionNames, watched),
+    ];
+  }, [functionNames, project]);
 
   const [knSvcs, knLoaded, knError] = useK8sWatchResource<K8sResourceKind[]>(ksvcConfig);
   const [deps, depLoaded, depError] = useK8sWatchResource<K8sResourceKind[]>(depConfig);
@@ -315,12 +307,12 @@ function useFunctions(
   return { functions: Array.from(functions.values()), loaded: listLoaded, refreshing, errors };
 }
 
-function newKsvcWatchConfig(functionNames: string[], namespace?: string): WatchK8sResource | null {
+function newKsvcWatchConfig(functionNames: string[], project?: string): WatchK8sResource | null {
   return functionNames.length > 0
     ? {
         groupVersionKind: { group: 'serving.knative.dev', version: 'v1', kind: 'Service' },
         isList: true,
-        namespace,
+        namespace: project,
         selector: {
           matchExpressions: [{ key: FUNCTION_NAME_LABEL, operator: 'In', values: functionNames }],
         },
@@ -330,13 +322,13 @@ function newKsvcWatchConfig(functionNames: string[], namespace?: string): WatchK
 
 function newDeploymentWatchConfig(
   functionNames: string[],
-  namespace?: string,
+  project?: string,
 ): WatchK8sResource | null {
   return functionNames.length > 0
     ? {
         groupVersionKind: { group: 'apps', version: 'v1', kind: 'Deployment' },
         isList: true,
-        namespace,
+        namespace: project,
         selector: {
           matchExpressions: [{ key: FUNCTION_NAME_LABEL, operator: 'In', values: functionNames }],
         },
@@ -352,14 +344,14 @@ function withClusterData(
   const result = new Map(functions);
   knSvcs.forEach((ksvc) => {
     const name = ksvc.metadata?.labels?.[FUNCTION_NAME_LABEL] ?? ksvc.metadata?.name ?? '';
-    const namespace = ksvc.metadata?.namespace ?? '';
-    const key = `${namespace}/${name}`;
+    const project = ksvc.metadata?.namespace ?? '';
+    const key = `${project}/${name}`;
     const latestRevision = ksvc.status?.latestReadyRevisionName;
 
-    const nsDeployments = deployments.filter((d) => d.metadata?.namespace === namespace);
+    const projectDeployments = deployments.filter((d) => d.metadata?.namespace === project);
     const deployment = latestRevision
-      ? nsDeployments.find((d) => d.metadata?.labels?.[REVISION_LABEL] === latestRevision)
-      : nsDeployments.find((d) => d.metadata?.labels?.[FUNCTION_NAME_LABEL] === name);
+      ? projectDeployments.find((d) => d.metadata?.labels?.[REVISION_LABEL] === latestRevision)
+      : projectDeployments.find((d) => d.metadata?.labels?.[FUNCTION_NAME_LABEL] === name);
     const common = {
       routeURL: ksvc.status?.url || undefined,
       replicas: deployment?.status?.readyReplicas ?? 0,
@@ -377,12 +369,12 @@ function withClusterData(
           },
         }
       : // A ksvc with a matching function name appeared in the watch without a
-        // metadata entry (e.g. deployed to another namespace via CLI while the
+        // metadata entry (e.g. deployed to another project via CLI while the
         // page was open). Create a cluster-only entry.
         {
           ...common,
           name,
-          namespace,
+          project,
           source: 'cluster' as const,
           status: {
             cluster: deriveClusterStatus(ksvc, deployment),
