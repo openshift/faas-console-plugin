@@ -1,0 +1,23 @@
+# E18 2026-12-16T16:29:11+01:00: reproduction of the stuck Kafka delivery with func defaults (no ScaledObject patch)
+## images
+user-container: default-route-openshift-image-registry.apps.rosa.uqq9g-8fqf8-ddy.sztj.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:f0fa318cb0e622295a39e78ca5cc4e010bbf0b637077af93d227db2760d04770
+kafka-runtime: gcr.io/knative-releases/knative.dev/func-adapter-kafka/cmd/fkafka-runtime:v0.1.0
+## runs (./assets/make-kafka-traffic.sh 20000, check after 75 s)
+run 1 16:25:22: replicas=3 lag=1:1162 2:0 0:0  stuck_warnings=2,0,0
+run 2 16:27:35: replicas=3 lag=1:7829 2:0 0:0  stuck_warnings=6,0,0
+## kafka-runtime config
+{"level":"info","target":"http://127.0.0.1:8080/","requestTimeout":30000,"maxConcurrency":16,"message":"delivery configured"}
+## stuck pod logs
+== pod/kafka-fn-5bc66cdb57-hcxhb (8 warnings)
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":1,"offset":19339,"attempt":5,"retryIn":1600,"time":"2026-12-16T15:26:53Z","message":"delivery to function failed; will retry"}
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":1,"offset":19339,"attempt":6,"retryIn":3200,"time":"2026-12-16T15:27:25Z","message":"delivery to function failed; will retry"}
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":1,"offset":19339,"attempt":7,"retryIn":6400,"time":"2026-12-16T15:27:58Z","message":"delivery to function failed; will retry"}
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":1,"offset":19339,"attempt":8,"retryIn":12800,"time":"2026-12-16T15:28:34Z","message":"delivery to function failed; will retry"}
+-- user-container (last lines)
+2026/12/16 15:26:23 received event dev.knative.kafka.event: message 16517
+2026/12/16 15:26:55 received event dev.knative.kafka.event: message 16517
+2026/12/16 15:27:28 received event dev.knative.kafka.event: message 16517
+2026/12/16 15:28:04 received event dev.knative.kafka.event: message 16517
+-- user-container lines received
+16466
+# cleanup 16:29:12: kafka-fn pods deleted

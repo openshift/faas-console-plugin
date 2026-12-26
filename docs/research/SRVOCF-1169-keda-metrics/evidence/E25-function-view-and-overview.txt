@@ -1,0 +1,137 @@
+# E25 2026-12-21T09:57:27+01:00: function view queries (cluster-wide identity, query-prom.sh), kafka-fn and http-fn after traffic
+### keda_scaler_metrics_value{exported_namespace="faas-demo", scaledObject="kafka-fn-kafka"}
+             0  __name__=keda_scaler_metrics_value,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo,instance=10.128.0.47:8080,job=keda-operator,metric=s0-kafka-demo-topic,namespace=openshift-keda,pod=keda-operator-77bd9dfd96-84zxg,prometheus=openshift-monitoring/k8s,scaledObject=kafka-fn-kafka,scaler=kafkaScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+(1 series)
+
+### keda_scaler_active{exported_namespace="faas-demo", scaledObject="kafka-fn-kafka"}
+             0  __name__=keda_scaler_active,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo,instance=10.128.0.47:8080,job=keda-operator,metric=s0-kafka-demo-topic,namespace=openshift-keda,pod=keda-operator-77bd9dfd96-84zxg,prometheus=openshift-monitoring/k8s,scaledObject=kafka-fn-kafka,scaler=kafkaScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+(1 series)
+
+### increase(keda_scaled_object_errors_total{exported_namespace="faas-demo", scaledObject="kafka-fn-kafka"}[1h])
+             0  container=keda-operator,endpoint=metrics,exported_namespace=faas-demo,instance=10.128.0.47:8080,job=keda-operator,namespace=openshift-keda,pod=keda-operator-77bd9dfd96-84zxg,prometheus=openshift-monitoring/k8s,scaledObject=kafka-fn-kafka,service=keda-operator
+(1 series)
+
+### kube_deployment_spec_replicas{namespace="faas-demo", deployment="kafka-fn"}
+             0  __name__=kube_deployment_spec_replicas,container=kube-rbac-proxy-main,deployment=kafka-fn,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,prometheus=openshift-monitoring/k8s,service=kube-state-metrics
+(1 series)
+
+### kube_deployment_status_replicas_ready{namespace="faas-demo", deployment="kafka-fn"}
+             0  __name__=kube_deployment_status_replicas_ready,container=kube-rbac-proxy-main,deployment=kafka-fn,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo,prometheus=openshift-monitoring/k8s,service=kube-state-metrics
+(1 series)
+
+### sum by (container) (rate(container_cpu_usage_seconds_total{namespace="faas-demo", pod=~"kafka-fn-[^-]+-[^-]+", container!=""}[5m]))
+0.0026517244547078532  container=kafka-runtime
+0.0016055349524944737  container=user-container
+(2 series)
+
+### sum by (container) (container_memory_working_set_bytes{namespace="faas-demo", pod=~"kafka-fn-[^-]+-[^-]+", container!=""})
+(0 series)
+
+### sum(increase(kube_pod_container_status_restarts_total{namespace="faas-demo", pod=~"kafka-fn-[^-]+-[^-]+"}[1h]))
+             0  
+(1 series)
+
+### sum by (code) (rate(interceptor_request_count_total{route_namespace="faas-demo-2", route_name="http-fn"}[5m]))
+0.10280340946135114  code=200
+(1 series)
+
+### histogram_quantile(0.95, sum by (le) (rate(interceptor_request_duration_seconds_bucket{route_namespace="faas-demo-2", route_name="http-fn"}[5m])))
+0.0049070135213126346  
+(1 series)
+
+### sum(interceptor_request_concurrency{route_namespace="faas-demo-2", route_name="http-fn"})
+             0  
+(1 series)
+
+## http-fn while running (2026-12-21T09:58:00+01:00)
+### kube_deployment_spec_replicas{namespace="faas-demo-2", deployment="http-fn"}
+             1  __name__=kube_deployment_spec_replicas,container=kube-rbac-proxy-main,deployment=http-fn,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo-2,prometheus=openshift-monitoring/k8s,service=kube-state-metrics
+(1 series)
+
+### kube_deployment_status_replicas_ready{namespace="faas-demo-2", deployment="http-fn"}
+             1  __name__=kube_deployment_status_replicas_ready,container=kube-rbac-proxy-main,deployment=http-fn,endpoint=https-main,job=kube-state-metrics,namespace=faas-demo-2,prometheus=openshift-monitoring/k8s,service=kube-state-metrics
+(1 series)
+
+### sum by (container) (rate(container_cpu_usage_seconds_total{namespace="faas-demo-2", pod=~"http-fn-[^-]+-[^-]+", container!=""}[5m]))
+0.000037175626026417834  container=user-container
+(1 series)
+
+### sum by (container) (container_memory_working_set_bytes{namespace="faas-demo-2", pod=~"http-fn-[^-]+-[^-]+", container!=""})
+             0  container=POD
+       7139328  container=user-container
+(2 series)
+
+### keda_scaler_metrics_value{exported_namespace="faas-demo-2", scaledObject="http-fn"}
+             0  __name__=keda_scaler_metrics_value,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo-2,instance=10.128.0.47:8080,job=keda-operator,metric=s0-http-faas-demo-2_002Fhttp-fn,namespace=openshift-keda,pod=keda-operator-77bd9dfd96-84zxg,prometheus=openshift-monitoring/k8s,scaledObject=http-fn,scaler=externalPushScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+(1 series)
+
+
+## Functions overview as SA faas-demo:fn-viewer (view in faas-demo and faas-demo-2 only), tenancy port, both namespaces in one request (2026-12-21T09:58:28+01:00)
+### 9092 ?namespace=faas-demo&namespace=faas-demo-2  sum by (namespace, deployment) (kube_deployment_spec_replicas{deployment=~"kafka-fn|http-fn"})
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"deployment":"http-fn","namespace":"faas-demo-2"},"value":[1797843513.881,"1"]},{"metric":{"deployment":"kafka-fn","namespace":"faas-demo"},"value":[1797843513.881,"0"]}],}}
+### 9092 ?namespace=faas-demo&namespace=faas-demo-2  sum by (namespace, deployment) (kube_deployment_status_replicas_ready{deployment=~"kafka-fn|http-fn"})
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"deployment":"http-fn","namespace":"faas-demo-2"},"value":[1797843513.923,"1"]},{"metric":{"deployment":"kafka-fn","namespace":"faas-demo"},"value":[1797843513.923,"0"]}],}}
+### 9092 ?namespace=faas-demo&namespace=faas-demo-2  sum by (namespace) (rate(container_cpu_usage_seconds_total{pod=~"(kafka-fn|http-fn)-[^-]+-[^-]+", container!="", container!="POD"}[5m]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"namespace":"faas-demo"},"value":[1797843513.943,"0.0044694833114456425"]},{"metric":{"namespace":"faas-demo-2"},"value":[1797843513.943,"0.0000436865859580705"]}],}}
+### 9092 ?namespace=faas-demo&namespace=faas-demo-2  sum by (exported_namespace, scaledObject) (keda_scaler_metrics_value)
+{"status":"success","data":{"resultType":"vector","result":[],}}
+### 9092 ?namespace=faas-demo&namespace=faas-demo-2  sum by (route_namespace, route_name) (rate(interceptor_request_count_total[5m]))
+{"status":"success","data":{"resultType":"vector","result":[],}}
+## Same KEDA and interceptor aggregation with the cluster-wide identity (option B), filtered on exported_namespace / route_namespace
+             0  exported_namespace=faas-demo,scaledObject=kafka-fn-kafka
+             0  exported_namespace=faas-demo-2,scaledObject=http-fn
+(2 series)
+0.11502097824886827  route_name=http-fn,route_namespace=faas-demo-2
+(1 series)
+
+
+# E25 rerun 2026-12-21T11:00:55+01:00: function view (two queries per function) and overview. kafka-fn with 3 ready replicas after 150000 messages, http-fn running after 60 requests (10:57). Cluster-wide identity (option B), query-prom.sh
+### keda_scaler_metrics_value{exported_namespace="faas-demo", scaledObject="kafka-fn-kafka"}
+            15  __name__=keda_scaler_metrics_value,container=keda-operator,endpoint=metrics,exported_namespace=faas-demo,instance=10.128.0.47:8080,job=keda-operator,metric=s0-kafka-demo-topic,namespace=openshift-keda,pod=keda-operator-77bd9dfd96-84zxg,prometheus=openshift-monitoring/k8s,scaledObject=kafka-fn-kafka,scaler=kafkaScaler,service=keda-operator,triggerIndex=0,type=scaledobject
+(1 series)
+
+### sum by (container) (rate(container_cpu_usage_seconds_total{namespace="faas-demo", pod=~"kafka-fn-[^-]+-[^-]+", container!="", container!="POD"}[5m]))
+0.0012532370415736498  container=kafka-runtime
+0.00016191903629490134  container=user-container
+(2 series)
+
+### sum by (code) (rate(interceptor_request_count_total{route_namespace="faas-demo-2", route_name="http-fn"}[5m]))
+0.16729788991086939  code=200
+(1 series)
+
+### sum by (container) (container_memory_working_set_bytes{namespace="faas-demo-2", pod=~"http-fn-[^-]+-[^-]+", container!="", container!="POD"})
+       7213056  container=user-container
+(1 series)
+
+### sum by (exported_namespace, scaledObject) (keda_scaler_metrics_value{exported_namespace=~"faas-demo|faas-demo-2"})
+            15  exported_namespace=faas-demo,scaledObject=kafka-fn-kafka
+             0  exported_namespace=faas-demo-2,scaledObject=http-fn
+(2 series)
+
+### sum by (route_namespace, route_name) (rate(interceptor_request_count_total{route_namespace=~"faas-demo|faas-demo-2"}[5m]))
+0.16729788991086939  route_name=http-fn,route_namespace=faas-demo-2
+(1 series)
+
+### sum by (namespace, label_function_knative_dev_name) (rate(container_cpu_usage_seconds_total{namespace=~"faas-demo|faas-demo-2", container!="", container!="POD"}[5m]) * on (namespace, pod) group_left (label_function_knative_dev_name) kube_pod_labels{label_function_knative_dev_name!=""})
+0.001518834169279646  label_function_knative_dev_name=kafka-fn,namespace=faas-demo
+0.00008414815465858074  label_function_knative_dev_name=http-fn,namespace=faas-demo-2
+(2 series)
+
+
+## As SA faas-demo:fn-viewer (view in faas-demo and faas-demo-2 only), tenancy port (2026-12-21T11:01:25+01:00)
+### GET :9092/api/v1/query?namespace=faas-demo-2&query=interceptor_request_count_total{route_name="http-fn"}
+{"status":"success","data":{"resultType":"vector","result":[]}}
+### GET :9092/api/v1/query?namespace=faas-demo-2&query=kube_deployment_spec_replicas{deployment="http-fn"}
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kube_deployment_spec_replicas","container":"kube-rbac-proxy-main","deployment":"http-fn","endpoint":"https-main","job":"kube-state-metrics","namespace":"faas-demo-2","prometheus":"openshift-monitoring/k8s","service":"kube-state-metrics"},"value":[1797847289.887,"1"]}]}}
+### GET :9092/api/v1/query?namespace=faas-demo&namespace=faas-demo-2&query=sum by (namespace, deployment) (kube_deployment_spec_replicas{deployment=~"kafka-fn|http-fn"})
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"deployment":"http-fn","namespace":"faas-demo-2"},"value":[1797847289.925,"1"]},{"metric":{"deployment":"kafka-fn","namespace":"faas-demo"},"value":[1797847289.925,"3"]}]}}
+
+## Side observation 11:01: BUG-1 again. The real lag stayed 39470, all on partition 0, while KEDA reported the capped 15 and 3 replicas ran
+PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG
+2 57667 57667 0
+0 18196 57666 39470
+1 57667 57667 0
+# kafka-runtime log of the pod holding partition 0:
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":0,"offset":18196,"attempt":6,"r
+{"level":"warn","error":"delivering event to http://127.0.0.1:8080/ failed: Post \"http://127.0.0.1:8080/\": context deadline exceeded","topic":"demo-topic","partition":0,"offset":18196,"attempt":7,"r
+# cleanup: pod kafka-fn-75db56b985-6dr8d deleted to clear the stuck delivery

@@ -1,0 +1,45 @@
+# E20 2026-12-18T10:23:37+01:00: live examples for the metric inventory (CMA v2.20.2-2)
+## ScaledObject faas-scratch/prom-demo: 3 Prometheus triggers against thanos-querier :9091 (bearer token of SA keda-prom with cluster-monitoring-view)
+#  trigger 0 empty-query: sum(metric_that_does_not_exist), TriggerAuthentication with ca
+#  trigger 1 up-count: count(up{namespace="openshift-keda"}), TriggerAuthentication with ca
+#  trigger 2 up-count-noca: same query, unsafeSsl=true, TriggerAuthentication without ca
+[{"authenticationRef":{"name":"thanos-auth"},"metadata":{"authModes":"bearer","namespace":"faas-scratch","query":"sum(metric_that_does_not_exist)","serverAddress":"https://thanos-querier.openshift-monitoring.svc:9091","threshold":"10"},"name":"empty-query","type":"prometheus"},{"authenticationRef":{"name":"thanos-auth"},"metadata":{"authModes":"bearer","namespace":"faas-scratch","query":"count(up{namespace=\"openshift-keda\"})","serverAddress":"https://thanos-querier.openshift-monitoring.svc:9091","threshold":"10"},"name":"up-count","type":"prometheus"},{"authenticationRef":{"name":"thanos-auth-noca"},"metadata":{"authModes":"bearer","namespace":"faas-scratch","query":"count(up{namespace=\"openshift-keda\"})","serverAddress":"https://thanos-querier.openshift-monitoring.svc:9091","threshold":"10","unsafeSsl":"true"},"name":"up-count-noca","type":"prometheus"}]
+## keda-operator /metrics (prom-demo and keda_scaler_http_*)
+keda_internal_scale_loop_latency_seconds{namespace="faas-scratch",resource="prom-demo",type="scaledobject"} 0.000301714
+keda_scaled_object_errors_total{namespace="faas-scratch",scaledObject="prom-demo"} 0
+keda_scaled_object_paused{namespace="faas-scratch",scaledObject="prom-demo"} 0
+keda_scaler_active{metric="s0-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="empty-query",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_active{metric="s1-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count",triggerIndex="1",type="scaledobject"} 1
+keda_scaler_active{metric="s2-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count-noca",triggerIndex="2",type="scaledobject"} 1
+keda_scaler_detail_errors_total{metric="s0-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="empty-query",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_detail_errors_total{metric="s1-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count",triggerIndex="1",type="scaledobject"} 0
+keda_scaler_detail_errors_total{metric="s2-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count-noca",triggerIndex="2",type="scaledobject"} 0
+keda_scaler_empty_upstream_responses_total{ignoreNullValues="true",metricName="s0-prometheus",namespace="faas-scratch",resourceType="ScaledObject",scaledResource="prom-demo",triggerName="empty-query"} 34
+keda_scaler_http_request_duration_seconds_sum{scaler="prometheus",status_code="200"} 0.07383050199999999
+keda_scaler_http_request_duration_seconds_count{scaler="prometheus",status_code="200"} 13
+keda_scaler_http_requests_total{metric_name="s2-prometheus",namespace="faas-scratch",scaled_resource="prom-demo",scaler="prometheus",status_code="200",trigger_name="up-count-noca"} 13
+keda_scaler_metrics_latency_seconds{metric="s0-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="empty-query",triggerIndex="0",type="scaledobject"} 0.002156022
+keda_scaler_metrics_latency_seconds{metric="s1-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count",triggerIndex="1",type="scaledobject"} 0.001892145
+keda_scaler_metrics_latency_seconds{metric="s2-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count-noca",triggerIndex="2",type="scaledobject"} 0.002386545
+keda_scaler_metrics_value{metric="s0-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="empty-query",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_metrics_value{metric="s1-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count",triggerIndex="1",type="scaledobject"} 4
+keda_scaler_metrics_value{metric="s2-prometheus",namespace="faas-scratch",scaledObject="prom-demo",scaler="up-count-noca",triggerIndex="2",type="scaledobject"} 4
+## webhook rejection: second ScaledObject prom-demo-duplicate with a cpu trigger on prom-target (no cpu requests)
+Error from server (Forbidden): admission webhook "vscaledobject.kb.io" denied the request: the scaledobject has a cpu trigger but the container c doesn't have the cpu request defined
+keda_webhook_scaled_object_validation_errors_total{action="create",namespace="faas-scratch",reason="missing-requests"} 1
+keda_webhook_scaled_object_validations_total{action="create",namespace="faas-demo"} 1
+keda_webhook_scaled_object_validations_total{action="create",namespace="faas-scratch"} 2
+keda_webhook_scaled_object_validations_total{action="create",namespace="openshift-keda"} 1
+keda_webhook_scaled_object_validations_total{action="update",namespace="faas-demo"} 2
+keda_webhook_scaled_object_validations_total{action="update",namespace="faas-scratch"} 3
+keda_webhook_scaled_object_validations_total{action="update",namespace="openshift-keda"} 3
+## source: kedacore/keda v2.20.2 pkg/scalers/prometheus_scaler.go lines 95-108: CreateHTTPClient (instrumented) is replaced by authentication.CreateHTTPRoundTripper (plain http.Transport) when ca or TLS auth is set; only prometheus_scaler.go calls RecordEmptyUpstreamResponse
+## externalMetricNames (.status.externalMetricNames), 2026-12-18T10:25:41+01:00
+faas-demo-2/http-fn: ["s0-http-faas-demo-2_002Fhttp-fn"]
+faas-demo/kafka-fn-kafka: ["s0-kafka-demo-topic"]
+faas-scratch/prom-demo: ["s0-prometheus","s1-prometheus","s2-prometheus"]
+openshift-keda/keda-add-ons-http-interceptor: ["s0-http-openshift-keda_002Fkeda-add-ons-http-interceptor"]
+## events of faas-demo after deploy
+Normal   KEDAScalersStarted   Scaler kafka is built
+Normal   KEDAScalersStarted   Started scalers watch
+Normal   ScaledObjectReady    ScaledObject is ready for scaling

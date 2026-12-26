@@ -1,0 +1,39 @@
+## ServiceMonitors in openshift-keda
+NAME                      AGE
+keda-admission-webhooks   107s
+keda-metrics-apiserver    107s
+keda-operator             107s
+## namespace labels
+NAME             STATUS   AGE     LABELS
+openshift-keda   Active   2m15s   kubernetes.io/metadata.name=openshift-keda,pod-security.kubernetes.io/audit-version=latest,pod-security.kubernetes.io/audit=restricted,pod-security.kubernetes.io/warn-version=latest,pod-security.kubernetes.io/warn=restricted,security.openshift.io/scc.podSecurityLabelSync=true
+## services
+NAME                      TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)             AGE
+keda-admission-webhooks   ClusterIP   172.30.151.128   <none>        443/TCP,8080/TCP    108s
+keda-metrics-apiserver    ClusterIP   172.30.118.61    <none>        443/TCP,8080/TCP    108s
+keda-operator             ClusterIP   172.30.76.165    <none>        9666/TCP,8080/TCP   109s
+## up{namespace=openshift-keda} before fix
+(0 series)
+## prometheus-k8s RBAC in openshift-keda
+NAME                                                                 CREATED AT
+role.rbac.authorization.k8s.io/custom-metrics-autoscaler.v2.20.2-2   2026-12-14T09:40:26Z
+role.rbac.authorization.k8s.io/keda-operator                         2026-12-14T09:40:36Z
+
+NAME                                                                        ROLE                                                   AGE
+rolebinding.rbac.authorization.k8s.io/backplane-ai-agent-0                  ClusterRole/dedicated-readers                          105s
+rolebinding.rbac.authorization.k8s.io/backplane-cee-0                       ClusterRole/dedicated-readers                          117s
+rolebinding.rbac.authorization.k8s.io/backplane-cse-0                       ClusterRole/dedicated-readers                          111s
+rolebinding.rbac.authorization.k8s.io/backplane-csm-0                       ClusterRole/dedicated-readers                          2m13s
+rolebinding.rbac.authorization.k8s.io/backplane-lpsre-0                     ClusterRole/dedicated-readers                          119s
+rolebinding.rbac.authorization.k8s.io/backplane-lpsre-package-operator-1    ClusterRole/backplane-lpsre-package-operator-project   2m2s
+rolebinding.rbac.authorization.k8s.io/backplane-mcs-tier-two-0              ClusterRole/dedicated-readers                          2m5s
+rolebinding.rbac.authorization.k8s.io/backplane-mobb-0                      ClusterRole/dedicated-readers                          2m15s
+rolebinding.rbac.authorization.k8s.io/backplane-srep-0                      ClusterRole/backplane-srep-admins-project              110s
+rolebinding.rbac.authorization.k8s.io/backplane-srep-1                      ClusterRole/dedicated-readers                          2m13s
+rolebinding.rbac.authorization.k8s.io/backplane-srep-ro-0                   ClusterRole/backplane-srep-ro-readers-project          115s
+rolebinding.rbac.authorization.k8s.io/backplane-srep-ro-1                   ClusterRole/dedicated-readers                          2m5s
+rolebinding.rbac.authorization.k8s.io/backplane-tam-0                       ClusterRole/dedicated-readers                          2m17s
+rolebinding.rbac.authorization.k8s.io/custom-metrics-autoscaler.v2.20.2-2   Role/custom-metrics-autoscaler.v2.20.2-2               2m2s
+rolebinding.rbac.authorization.k8s.io/keda-operator                         Role/keda-operator                                     112s
+rolebinding.rbac.authorization.k8s.io/system:deployers                      ClusterRole/system:deployer                            2m17s
+rolebinding.rbac.authorization.k8s.io/system:image-builders                 ClusterRole/system:image-builder                       2m17s
+rolebinding.rbac.authorization.k8s.io/system:image-pullers                  ClusterRole/system:image-puller                        2m17s
