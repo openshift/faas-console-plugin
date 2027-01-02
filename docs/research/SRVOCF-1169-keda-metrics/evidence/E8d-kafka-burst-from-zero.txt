@@ -1,0 +1,5 @@
+## 2026-12-14T11:05:29+01:00 ./assets/make-kafka-traffic.sh 3000 (from zero)
+pod "kafka-producer" deleted from faas-kafka namespace
+Produced 3000 messages. Watch scale-up with:
+  oc get pods -n faas-demo -w
+  ./query-prom.sh 'keda_scaler_metrics_value{scaledObject="kafka-fn-kafka"}'

@@ -1,0 +1,34 @@
+# E11 2026-12-14T11:02:13+01:00 broken ScaledObject faas-scratch/broken-kafka (bootstrapServers does-not-exist)
+Ready=False ScaledObjectCheckFailed: failed to ensure HPA is correctly created for ScaledObject: error creating kafka client: kafka: client has run out of available brokers to talk to: dial tcp: lookup does-not-exist.faas-kafka.svc on 172.30.0.10:53: no such host
+Active=Unknown UnknownState: ScaledObject check failed
+Fallback=False NoFallbackFound: No fallbacks are active on this scaled object
+Paused=False : 
+## events
+LAST SEEN   TYPE      REASON             OBJECT                      MESSAGE
+97s         Warning   KEDAScalerFailed   scaledobject/broken-kafka   error creating kafka client: kafka: client has run out of available brokers to talk to: dial tcp: lookup does-not-exist.faas-kafka.svc on 172.30.0.10:53: no such host
+95s         Warning   KEDAScalerFailed   scaledobject/broken-kafka   error creating kafka client: kafka: client has run out of available brokers to talk to: dial tcp: lookup does-not-exist.faas-kafka.svc on 172.30.0.10:53: no such host
+## operator scrape lines
+keda_scaled_object_paused{namespace="faas-scratch",scaledObject="broken-kafka"} 0
+## PromQL
+(0 series)
+## keda-operator log sample
+2026-12-14T10:02:11Z	ERROR	failed to ensure HPA is correctly created for ScaledObject	{"controller": "scaledobject", "controllerGroup": "keda.sh", "controllerKind": "ScaledObject", "ScaledObject": {"name":"broken-kafka","namespace":"faas-scratch"}, "namespace": "faas-scratch", "name": "broken-kafka", "reconcileID": "27d35b27-c717-4173-b7dc-790fa6fee0b6", "error": "error creating kafka client: kafk
+2026-12-14T10:02:11Z	ERROR	Reconciler error	{"controller": "scaledobject", "controllerGroup": "keda.sh", "controllerKind": "ScaledObject", "ScaledObject": {"name":"broken-kafka","namespace":"faas-scratch"}, "namespace": "faas-scratch", "name": "broken-kafka", "reconcileID": "27d35b27-c717-4173-b7dc-790fa6fee0b6", "error": "error creating kafka client: kafka: client has run out of available brokers
+## 2026-12-14T11:14:53+01:00 recheck after ~15 min
+keda_scaled_object_errors_total{namespace="faas-scratch",scaledObject="broken-prom"} 75
+keda_scaled_object_paused{namespace="faas-scratch",scaledObject="broken-kafka"} 0
+keda_scaled_object_paused{namespace="faas-scratch",scaledObject="broken-prom"} 0
+keda_scaler_detail_errors_total{metric="s0-prometheus",namespace="faas-scratch",scaledObject="broken-prom",scaler="prometheusScaler",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_http_requests_total{metric_name="s0-prometheus",namespace="faas-scratch",scaled_resource="broken-prom",scaler="prometheus",status_code="error",trigger_name=""} 150
+## 2026-12-14T11:16:33+01:00 after minReplicaCount=1 on broken-prom (HPA now queries the external metric)
+keda_scaled_object_errors_total{namespace="faas-scratch",scaledObject="broken-prom"} 86
+keda_scaler_detail_errors_total{metric="s0-prometheus",namespace="faas-scratch",scaledObject="broken-prom",scaler="prometheusScaler",triggerIndex="0",type="scaledobject"} 0
+keda_scaler_http_requests_total{metric_name="s0-prometheus",namespace="faas-scratch",scaled_resource="broken-prom",scaler="prometheus",status_code="error",trigger_name=""} 172
+NAME                   REFERENCE                    TARGETS             MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-broken-prom   Deployment/broken-target-2   <unknown>/1 (avg)   1         100       0          14m
+## 2026-12-14T11:18:31+01:00 after scaling broken-target-2 to 1 replica (HPA active, queries external metric via keda-metrics-apiserver -> operator GetScaledObjectMetrics)
+keda_scaled_object_errors_total{namespace="faas-scratch",scaledObject="broken-prom"} 102
+keda_scaler_detail_errors_total{metric="s0-prometheus",namespace="faas-scratch",scaledObject="broken-prom",scaler="prometheusScaler",triggerIndex="0",type="scaledobject"} 5
+NAME                   REFERENCE                    TARGETS             MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-broken-prom   Deployment/broken-target-2   <unknown>/1 (avg)   1         100       1          16m
+## source: kedacore/keda v2.20.2 pkg/scaling/scale_handler.go: RecordScalerError with fetch error only in GetScaledObjectMetrics (line 752, HPA path); scale loop getScalerState (line 1042) passes only the trigger/metric pairing error; scale-loop fetch errors go to RecordScaledObjectError (line 872)

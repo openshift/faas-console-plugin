@@ -1,0 +1,33 @@
+# E29 2026-12-21: first run of assets/cluster-setup/setup.sh on a fresh ROSA cluster (OCP v4.22.25)
+# Transcribed from the session's terminal output of /tmp/setup-run.log; the log file itself was not kept.
+# The run was restarted once during step 1 (the script was edited while running); these are the timings of the clean second run.
+
+=== Step 1/6: install-cma (16:50:12)
+=== Step 1 done in 28 s
+=== Step 2/6: enable-http-addon (16:50:40)
+=== Step 2 done in 28 s
+=== Step 3/6: enable-cma-monitoring (16:51:08)
+=== Step 3 done in 74 s
+=== Step 4/6: install-kafka (16:52:22)
+=== Step 4 done in 102 s
+=== Step 5/6: enable-user-workload-monitoring (16:54:04)
+=== Step 5 done in 59 s
+=== Step 6/6: deploy-functions (16:55:03)
+=== Step 6 done in 184 s
+Setup done in 7 min 55 s.
+
+### Checks afterwards
+./assets/cluster-setup/query-prom.sh 'up{namespace="openshift-keda"}'   (labels after container= cut in the terminal output)
+1 __name__=up,container=interceptor
+1 __name__=up,container=keda-admission-webhooks
+1 __name__=up,container=keda-metrics-apiserver
+1 __name__=up,container=keda-operator
+(4 series)
+oc get scaledobject,httpscaledobject -A
+NAMESPACE        NAME                                                 SCALETARGETKIND      SCALETARGETNAME                 MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+faas-demo-2      scaledobject.keda.sh/http-fn                         apps/v1.Deployment   http-fn                         0     3     True    False    False      False    external-push                     45s
+faas-demo        scaledobject.keda.sh/kafka-fn-kafka                  apps/v1.Deployment   kafka-fn                        0     5     True    True     False      False    kafka                             2m3s
+openshift-keda   scaledobject.keda.sh/keda-add-ons-http-interceptor   apps/v1.Deployment   keda-add-ons-http-interceptor   1     50    True    False    False      False    external                          8m6s
+
+NAMESPACE     NAME                                    TARGETWORKLOAD               TARGETSERVICE   MINREPLICAS   MAXREPLICAS   AGE   READY
+faas-demo-2   httpscaledobject.http.keda.sh/http-fn   apps/v1/Deployment/http-fn   http-fn:80      0             3             45s   True

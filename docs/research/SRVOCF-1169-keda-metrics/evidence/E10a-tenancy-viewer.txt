@@ -1,0 +1,41 @@
+# E10a 2026-12-14T11:01:33+01:00: SA faas-demo:fn-viewer with ClusterRole view bound in faas-demo and faas-demo-2 (no cluster-wide rights)
+### port=9092 namespace=faas-demo query: kube_pod_labels
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: kube_horizontalpodautoscaler_spec_max_replicas
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kube_horizontalpodautoscaler_spec_max_replicas","container":"kube-rbac-proxy-main","endpoint":"https-main","horizontalpodautoscaler":"keda-hpa-kafka-fn-kafka","job":"kube-state-metrics","namespace":"faas-demo","prometheus":"openshift-monitoring/k8s","service":"kube-state-metrics"},"value":[1797242496.108,"5"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: keda_scaler_metrics_value
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: keda_scaler_metrics_value{exported_namespace="faas-demo"}
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: up
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo-2 query: interceptor_request_count_total
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo-2 query: kube_horizontalpodautoscaler_status_current_replicas
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kube_horizontalpodautoscaler_status_current_replicas","container":"kube-rbac-proxy-main","endpoint":"https-main","horizontalpodautoscaler":"keda-hpa-http-fn","job":"kube-state-metrics","namespace":"faas-demo-2","prometheus":"openshift-monitoring/k8s","service":"kube-state-metrics"},"value":[1797242500.457,"1"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=openshift-keda query: keda_scaler_metrics_value
+Forbidden (user=system:serviceaccount:faas-demo:fn-viewer, verb=get, resource=pods, subresource=)
+
+HTTP 403
+### port=9091 namespace= query: keda_scaler_metrics_value
+Forbidden (user=system:serviceaccount:faas-demo:fn-viewer, verb=get, resource=prometheuses, subresource=api)
+
+HTTP 403
+### port=9092 namespace= query: kube_pod_labels
+Bad Request. The request or configuration is malformed.
+
+HTTP 400
+# E10a rerun 2026-12-14T11:06:55+01:00 with kafka-fn pod running
+### port=9092 namespace=faas-demo query: kube_pod_labels
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kube_pod_labels","container":"kube-rbac-proxy-main","endpoint":"https-main","job":"kube-state-metrics","label_app_kubernetes_io_instance":"kafka-fn","label_app_openshift_io_runtime":"golang","label_boson_dev_function":"true","label_function_knative_dev_name":"kafka-fn","label_function_knative_dev_runtime":"go","label_pod_template_hash":"76f7dc68cb","label_topology_kubernetes_io_region":"us-east-1","label_topology_kubernetes_io_zone":"us-east-1d","namespace":"faas-demo","pod":"kafka-fn-76f7dc68cb-k5vvh","prometheus":"openshift-monitoring/k8s","service":"kube-state-metrics","uid":"52279db5-bf15-4de6-a1b3-60963e283d84"},"value":[1797242818.326,"1"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: sum by (pod,container) (rate(container_cpu_usage_seconds_total{container!=""}[2m]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"container":"kafka-runtime","pod":"kafka-fn-76f7dc68cb-k5vvh"},"value":[1797242818.382,"0.00022016666666666574"]},{"metric":{"container":"user-container","pod":"kafka-fn-76f7dc68cb-k5vvh"},"value":[1797242818.382,"0.0000497140390099811"]}],"analysis":{}}}
+HTTP 200

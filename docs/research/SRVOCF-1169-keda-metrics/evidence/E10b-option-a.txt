@@ -1,0 +1,25 @@
+2026-12-14T11:08:38+01:00
+servicemonitor.monitoring.coreos.com/keda-operator patched
+servicemonitor.monitoring.coreos.com/keda-add-ons-http-interceptor patched
+honorLabels after 20s: true
+## after forced reconcile 2026-12-14T11:09:39+01:00: honorLabels= generation=3
+2026-12-14T10:09:09Z	INFO	Reconciling monitoring resources	{"controller": "kedacontroller", "controllerGroup": "keda.sh", "controllerKind": "KedaController", "KedaController": {"name":"keda","namespac
+2026-12-14T10:09:09Z	INFO	Ensuring Prometheus monitoring RBAC exists	{"controller": "kedacontroller", "controllerGroup": "keda.sh", "controllerKind": "KedaController", "KedaController": {"name":"keda"
+servicemonitor.monitoring.coreos.com/keda-operator-tenancy-test created
+## viewer queries with honorLabels test SM + interceptor metricRelabelings 2026-12-14T11:12:39+01:00
+### port=9092 namespace=faas-demo query: keda_scaler_metrics_value
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"keda_scaler_metrics_value","container":"keda-operator","endpoint":"metrics","instance":"10.128.0.53:8080","job":"keda-operator","metric":"s0-kafka-demo-topic","namespace":"faas-demo","pod":"keda-operator-74589d6b58-48b8m","prometheus":"openshift-monitoring/k8s","scaledObject":"kafka-fn-kafka","scaler":"kafkaScaler","service":"keda-operator","triggerIndex":"0","type":"scaledobject"},"value":[1797243161.972,"0"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: keda_scaler_active
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"keda_scaler_active","container":"keda-operator","endpoint":"metrics","instance":"10.128.0.53:8080","job":"keda-operator","metric":"s0-kafka-demo-topic","namespace":"faas-demo","pod":"keda-operator-74589d6b58-48b8m","prometheus":"openshift-monitoring/k8s","scaledObject":"kafka-fn-kafka","scaler":"kafkaScaler","service":"keda-operator","triggerIndex":"0","type":"scaledobject"},"value":[1797243161.988,"0"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo-2 query: keda_scaler_metrics_value
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"keda_scaler_metrics_value","container":"keda-operator","endpoint":"metrics","instance":"10.128.0.53:8080","job":"keda-operator","metric":"s0-http-faas-demo-2_002Fhttp-fn","namespace":"faas-demo-2","pod":"keda-operator-74589d6b58-48b8m","prometheus":"openshift-monitoring/k8s","scaledObject":"http-fn","scaler":"externalPushScaler","service":"keda-operator","triggerIndex":"0","type":"scaledobject"},"value":[1797243167.244,"0"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo-2 query: interceptor_request_count_total
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"interceptor_request_count_total","code":"200","container":"interceptor","endpoint":"metrics","instance":"10.128.0.56:2223","job":"keda-add-ons-http-interceptor-metrics","method":"GET","namespace":"faas-demo-2","pod":"keda-add-ons-http-interceptor-7cf9575f5d-rxzcw","prometheus":"openshift-monitoring/k8s","route_name":"http-fn","route_namespace":"faas-demo-2","service":"keda-add-ons-http-interceptor-metrics"},"value":[1797243167.273,"61"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo-2 query: sum(increase(interceptor_request_count_total[30m]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1797243167.290,"0"]}],"analysis":{}}}
+HTTP 200
+## cleanup 2026-12-14T11:14:32+01:00: test SM deleted, interceptor metricRelabelings removed (baseline restored)

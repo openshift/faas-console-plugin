@@ -1,0 +1,31 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  annotations:
+    manifestival: new
+    olm-operator.keda.sh/last-applied-configuration: |
+      {"apiVersion":"monitoring.coreos.com/v1","kind":"ServiceMonitor","metadata":{"labels":{"app.kubernetes.io/name":"keda-operator"},"name":"keda-operator","namespace":"openshift-keda","ownerReferences":[{"apiVersion":"keda.sh/v1alpha1","blockOwnerDeletion":true,"controller":true,"kind":"KedaController","name":"keda","uid":"00f06e13-ad6e-43fc-8e27-ae3d33de3e0a"}]},"spec":{"endpoints":[{"interval":"60s","port":"metrics"}],"namespaceSelector":{"any":false},"selector":{"matchLabels":{"app.kubernetes.io/name":"keda-operator"}}}}
+  creationTimestamp: "2026-12-14T09:40:38Z"
+  generation: 1
+  labels:
+    app.kubernetes.io/name: keda-operator
+  name: keda-operator
+  namespace: openshift-keda
+  ownerReferences:
+  - apiVersion: keda.sh/v1alpha1
+    blockOwnerDeletion: true
+    controller: true
+    kind: KedaController
+    name: keda
+    uid: 00f06e13-ad6e-43fc-8e27-ae3d33de3e0a
+  resourceVersion: "24310"
+  uid: d94507b1-42d4-441c-992b-fb22ade651c1
+spec:
+  endpoints:
+  - interval: 60s
+    port: metrics
+  namespaceSelector:
+    any: false
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keda-operator

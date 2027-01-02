@@ -1,0 +1,47 @@
+# E23 2026-12-19T15:56:44+01:00: function discovery through the Kubernetes API, labels set by func, kube_deployment_labels
+### oc get deploy,scaledobject,httpscaledobject,hpa -A -l function.knative.dev/name -o custom-columns
+KIND         NS            NAME       FN         BOSON
+Deployment   faas-demo-2   http-fn    http-fn    true
+Deployment   faas-demo     kafka-fn   kafka-fn   true
+### labels of the ScaledObjects, HTTPScaledObject, HPAs
+ScaledObject faas-demo-2/http-fn {"app.kubernetes.io/instance":"http-fn","app.openshift.io/runtime":"golang","boson.dev/function":"true","function.knative.dev/name":"http-fn","function.knative.dev/runtime":"go","scaledobject.keda.sh/name":"http-fn"}
+ScaledObject faas-demo/kafka-fn-kafka {"scaledobject.keda.sh/name":"kafka-fn-kafka"}
+ScaledObject openshift-keda/keda-add-ons-http-interceptor {"app.kubernetes.io/component":"interceptor","app.kubernetes.io/name":"http-add-on","app.kubernetes.io/part-of":"keda","scaledobject.keda.sh/name":"keda-add-ons-http-interceptor"}
+HTTPScaledObject faas-demo-2/http-fn {"app.kubernetes.io/instance":"http-fn","app.openshift.io/runtime":"golang","boson.dev/function":"true","function.knative.dev/name":"http-fn","function.knative.dev/runtime":"go"}
+HorizontalPodAutoscaler faas-demo-2/keda-hpa-http-fn {"app.kubernetes.io/instance":"http-fn","app.kubernetes.io/managed-by":"keda-operator","app.kubernetes.io/name":"keda-hpa-http-fn","app.kubernetes.io/part-of":"http-fn","app.kubernetes.io/version":"2.20.2","app.openshift.io/runtime":"golang","boson.dev/function":"true","function.knative.dev/name":"http-fn","function.knative.dev/runtime":"go","scaledobject.keda.sh/name":"http-fn"}
+HorizontalPodAutoscaler faas-demo/keda-hpa-kafka-fn-kafka {"app.kubernetes.io/managed-by":"keda-operator","app.kubernetes.io/name":"keda-hpa-kafka-fn-kafka","app.kubernetes.io/part-of":"kafka-fn-kafka","app.kubernetes.io/version":"2.20.2","scaledobject.keda.sh/name":"kafka-fn-kafka"}
+HorizontalPodAutoscaler openshift-keda/keda-hpa-keda-add-ons-http-interceptor {"app.kubernetes.io/component":"interceptor","app.kubernetes.io/managed-by":"keda-operator","app.kubernetes.io/name":"http-add-on","app.kubernetes.io/part-of":"keda","app.kubernetes.io/version":"2.20.2","scaledobject.keda.sh/name":"keda-add-ons-http-interceptor"}
+### kube_deployment_labels / kube_deployment_annotations in Prometheus
+            98  __name__=kube_pod_labels
+(1 series)
+### kube-state-metrics args (labels allowlist)
+"--metric-denylist=\n^kube_secret_labels$
+\n^kube_customresource_.+_labels_info$\n"
+"--metric-labels-allowlist=pods=[*]
+
+## viewer: SA faas-demo:fn-viewer with ClusterRole view bound in faas-demo and faas-demo-2 only
+### oc get projects (as viewer)
+project.project.openshift.io/faas-demo
+project.project.openshift.io/faas-demo-2
+### oc get deploy -A -l function.knative.dev/name (as viewer, cluster-wide)
+Error from server (Forbidden): deployments.apps is forbidden: User "system:serviceaccount:faas-demo:fn-viewer" cannot list resource "deployments" in API group "apps" at the cluster scope
+### oc get deploy -n faas-demo -l function.knative.dev/name (as viewer)
+NAME       FN         REPLICAS
+kafka-fn   kafka-fn   0
+### oc get deploy -n faas-demo-2 -l function.knative.dev/name (as viewer)
+NAME      FN        REPLICAS
+http-fn   http-fn   0
+### oc get scaledobject,httpscaledobject -n faas-demo-2 (as viewer)
+NAME                           SCALETARGETKIND      SCALETARGETNAME   MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+scaledobject.keda.sh/http-fn   apps/v1.Deployment   http-fn           0     3     True    False    False      False    external-push                     36m
+
+NAME                                    TARGETWORKLOAD               TARGETSERVICE   MINREPLICAS   MAXREPLICAS   AGE   READY
+httpscaledobject.http.keda.sh/http-fn   apps/v1/Deployment/http-fn   http-fn:80      0             3             36m   True
+
+## viewer queries on the tenancy port (from a pod, curl, viewer token); jq shows namespace, deployment and value
+### port 9092 ?namespace=faas-demo&namespace=faas-demo-2 query: kube_deployment_spec_replicas{deployment=~"kafka-fn|http-fn"}
+[{"ns":"faas-demo-2","deployment":"http-fn","value":"0"},{"ns":"faas-demo","deployment":"kafka-fn","value":"0"}]
+### port 9092 ?namespace=faas-demo&namespace=faas-demo-2 query: keda_scaler_metrics_value
+[]
+### port 9092 ?namespace=faas-demo query: kube_deployment_spec_replicas{deployment="kafka-fn"}
+[{"ns":"faas-demo","deployment":"kafka-fn","value":"0"}]

@@ -1,0 +1,14 @@
+## 2026-12-14T10:57:26+01:00 60 warm requests
+      2 200 0.002699
+      2 200 0.002662
+      1 200 0.006527
+      1 200 0.003334
+      1 200 0.003120
+pod "curl" deleted from faas-demo-2 namespace
+## KEDA events on ScaledObject
+LAST SEEN   TYPE     REASON                       OBJECT                 MESSAGE
+3m6s        Normal   KEDAScalersStarted           scaledobject/http-fn   Scaler external-push is built
+3m6s        Normal   KEDAScalersStarted           scaledobject/http-fn   Started scalers watch
+3m6s        Normal   ScaledObjectReady            scaledobject/http-fn   ScaledObject is ready for scaling
+3m6s        Normal   KEDAScaleTargetDeactivated   scaledobject/http-fn   Deactivated apps/v1.Deployment faas-demo-2/http-fn from 1 to 0
+49s         Normal   KEDAScaleTargetActivated     scaledobject/http-fn   Scaled apps/v1.Deployment faas-demo-2/http-fn from 0 to 1, triggered by s0-http-faas-demo-2_002Fhttp-fn

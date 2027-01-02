@@ -1,0 +1,26 @@
+## APIServices for metrics
+v1beta1.external.metrics.k8s.io               openshift-keda/keda-metrics-apiserver   True        11m
+v1beta1.metrics.k8s.io                        openshift-monitoring/metrics-server     True        103m
+## v1beta1.metrics.k8s.io service
+{"name":"metrics-server","namespace":"openshift-monitoring","port":443}
+## v1beta1.external.metrics.k8s.io service
+{"name":"keda-metrics-apiserver","namespace":"openshift-keda","port":443}
+## metrics-server deployment
+metrics-server                          2/2     2            2           104m
+## example pod read: oc get --raw /apis/metrics.k8s.io/v1beta1/namespaces/openshift-keda/pods
+custom-metrics-autoscaler-operator-578b84c4ff-cfx22 custom-metrics-autoscaler-operator {'cpu': '800883n', 'memory': '25636Ki'}
+keda-add-ons-http-interceptor-7cf9575f5d-rxzcw interceptor {'cpu': '587309n', 'memory': '13684Ki'}
+keda-add-ons-http-operator-c94bccf58-jvk2x operator {'cpu': '569707n', 'memory': '16368Ki'}
+keda-add-ons-http-scaler-85bd5697b9-gjxjv scaler {'cpu': '2268997n', 'memory': '16272Ki'}
+keda-admission-767f84f949-hrzs5 keda-admission-webhooks {'cpu': '127608n', 'memory': '16348Ki'}
+keda-metrics-apiserver-75974694cb-p8585 keda-metrics-apiserver {'cpu': '1331102n', 'memory': '36528Ki'}
+keda-operator-74589d6b58-48b8m keda-operator {'cpu': '1903301n', 'memory': '40220Ki'}
+## oc adm top pods -n openshift-keda
+NAME                                                  CPU(cores)   MEMORY(bytes)   
+custom-metrics-autoscaler-operator-578b84c4ff-cfx22   1m           25Mi            
+keda-add-ons-http-interceptor-7cf9575f5d-rxzcw        1m           13Mi            
+keda-add-ons-http-operator-c94bccf58-jvk2x            1m           15Mi            
+keda-add-ons-http-scaler-85bd5697b9-gjxjv             3m           15Mi            
+keda-admission-767f84f949-hrzs5                       1m           15Mi            
+keda-metrics-apiserver-75974694cb-p8585               2m           35Mi            
+keda-operator-74589d6b58-48b8m                        2m           39Mi            

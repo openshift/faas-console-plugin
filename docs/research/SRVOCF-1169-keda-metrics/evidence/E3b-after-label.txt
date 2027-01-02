@@ -1,0 +1,41 @@
+## After: oc label ns openshift-keda openshift.io/cluster-monitoring=true (no manual RBAC)
+2026-12-14T10:50:24+01:00
+## Role created by KedaController after label
+NAME                                                       CREATED AT
+role.rbac.authorization.k8s.io/openshift-keda-prometheus   2026-12-14T09:46:37Z
+
+NAME                                                              ROLE                             AGE     USERS   GROUPS   SERVICEACCOUNTS
+rolebinding.rbac.authorization.k8s.io/openshift-keda-prometheus   Role/openshift-keda-prometheus   3m48s                    openshift-monitoring/prometheus-k8s
+2026-12-14T09:46:37Z owner=KedaController/keda rules=[{"apiGroups":[""],"resources":["services","endpoints","pods"],"verbs":["get","list","watch"]}]
+## ns label managedFields times
+cluster-policy-controller 2026-12-14T09:40:10Z
+pod-security-admission-label-synchronization-controller 2026-12-14T09:40:26Z
+kubectl-client-side-apply 2026-12-14T09:40:10Z
+manager 2026-12-14T09:40:36Z
+kubectl-label 2026-12-14T09:46:34Z
+olm 2026-12-14T09:49:51Z
+## can-i as prometheus-k8s
+pods: yes
+services: yes
+endpoints: yes
+## up
+             1  __name__=up,container=keda-admission-webhooks,endpoint=metrics,instance=10.128.0.54:8080,job=keda-admission-webhooks,namespace=openshift-keda,pod=keda-admission-767f84f949-hrzs5,prometheus=openshift-monitoring/k8s,service=keda-admission-webhooks
+             1  __name__=up,container=keda-metrics-apiserver,endpoint=metrics,instance=10.129.0.37:8080,job=keda-metrics-apiserver,namespace=openshift-keda,pod=keda-metrics-apiserver-75974694cb-p8585,prometheus=openshift-monitoring/k8s,service=keda-metrics-apiserver
+             1  __name__=up,container=keda-operator,endpoint=metrics,instance=10.128.0.53:8080,job=keda-operator,namespace=openshift-keda,pod=keda-operator-74589d6b58-48b8m,prometheus=openshift-monitoring/k8s,service=keda-operator
+(3 series)
+## source: openshift/custom-metrics-autoscaler-operator@24df960 internal/controller/keda/prometheus_rbac.go (upstream kedacore/keda-olm-operator 4bf940b120 2026-07-08 'Ensure Prometheus monitoring RBAC on OpenShift CLI install'); CSV annotation operatorframework.io/cluster-monitoring: "true" in keda/2.20.2/manifests/cma.v2.20.2.clusterserviceversion.yaml
+## monitors after httpAddon enabled
+NAME                                                           AGE
+servicemonitor.monitoring.coreos.com/keda-admission-webhooks   9m56s
+servicemonitor.monitoring.coreos.com/keda-metrics-apiserver    9m56s
+servicemonitor.monitoring.coreos.com/keda-operator             9m56s
+
+NAME                                                 AGE
+podmonitor.monitoring.coreos.com/keda-olm-operator   9m56s
+## http add-on services
+NAME                                    TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)             AGE    LABELS
+keda-add-ons-http-external-scaler       ClusterIP   172.30.79.217   <none>        9090/TCP            4m6s   app.kubernetes.io/component=scaler,app.kubernetes.io/name=http-add-on,app.kubernetes.io/part-of=keda
+keda-add-ons-http-interceptor-admin     ClusterIP   172.30.169.22   <none>        9090/TCP            4m6s   app.kubernetes.io/component=interceptor,app.kubernetes.io/name=http-add-on,app.kubernetes.io/part-of=keda
+keda-add-ons-http-interceptor-metrics   ClusterIP   172.30.235.81   <none>        2223/TCP            4m6s   app.kubernetes.io/component=interceptor,app.kubernetes.io/name=http-add-on,app.kubernetes.io/part-of=keda
+keda-add-ons-http-interceptor-proxy     ClusterIP   172.30.34.154   <none>        8080/TCP,8443/TCP   4m6s   app.kubernetes.io/component=interceptor,app.kubernetes.io/name=http-add-on,app.kubernetes.io/part-of=keda
+keda-add-ons-http-operator-metrics      ClusterIP   172.30.101.10   <none>        8080/TCP,8443/TCP   4m6s   app.kubernetes.io/component=operator,app.kubernetes.io/name=http-add-on,app.kubernetes.io/part-of=keda

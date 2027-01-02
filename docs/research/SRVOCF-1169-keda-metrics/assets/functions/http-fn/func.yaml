@@ -1,0 +1,25 @@
+# $schema: https://raw.githubusercontent.com/knative/func/e98dae9b/schema/func_yaml-schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/knative/func/e98dae9b/schema/func_yaml-schema.json
+specVersion: 0.38.0
+name: http-fn
+runtime: go
+registry: default-route-openshift-image-registry.apps.rosa.uqq9g-8fqf8-ddy.sztj.p3.openshiftapps.com/faas-demo-2
+registryInsecure: true
+namespace: faas-demo-2
+deployer: keda
+created: 2026-11-17T11:55:00+01:00
+build:
+  builder: host
+deploy:
+  namespace: faas-demo-2
+  image: default-route-openshift-image-registry.apps.rosa.uqq9g-8fqf8-ddy.sztj.p3.openshiftapps.com/faas-demo-2/http-fn@sha256:5854f42f563baa58ebb5952b8526748b72a9935179a4e8ac3aa7845e6ec66723
+  imagePullSecret: registry-route-creds
+  deployer: keda
+  scalerType: http
+scale:
+  min: 0
+  max: 3
+  keda:
+    triggers:
+    - type: http
+      targetValue: 5

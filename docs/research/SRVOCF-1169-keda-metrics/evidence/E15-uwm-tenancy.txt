@@ -1,0 +1,22 @@
+# E15 2026-12-16T15:42:28+01:00: user-workload monitoring enabled (assets/enable-user-workload-monitoring.sh), SA faas-demo:fn-viewer with view in faas-demo, faas-demo-2, faas-kafka
+## cluster-monitoring-config
+enableUserWorkload: true
+## UWM pods
+prometheus-operator-9b94f545f-hsmsr Running
+prometheus-user-workload-0 Running
+prometheus-user-workload-1 Running
+thanos-ruler-user-workload-0 Running
+thanos-ruler-user-workload-1 Running
+warning: couldn't attach to pod/e10, falling back to streaming logs: Internal error occurred: unable to upgrade connection: container e10 not found in pod e10_faas-demo
+### port=9092 namespace=faas-kafka query: sum by (consumergroup, topic) (kafka_consumergroup_lag)
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"consumergroup":"kafka-fn","topic":"demo-topic"},"value":[1797432152.406,"0"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-kafka query: kafka_consumergroup_lag
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kafka_consumergroup_lag","consumergroup":"kafka-fn","container":"demo-cluster-kafka-exporter","endpoint":"tcp-prometheus","instance":"10.128.0.70:9404","job":"faas-kafka/kafka-exporter","namespace":"faas-kafka","partition":"0","pod":"demo-cluster-kafka-exporter-595c4858f8-gtjcs","prometheus":"openshift-user-workload-monitoring/user-workload","topic":"demo-topic"},"value":[1797432152.455,"0"]},{"metric":{"__name__":"kafka_consumergroup_lag","consumergroup":"kafka-fn","container":"demo-cluster-kafka-exporter","endpoint":"tcp-prometheus","instance":"10.128.0.70:9404","job":"faas-kafka/kafka-exporter","namespace":"faas-kafka","partition":"1","pod":"demo-cluster-kafka-exporter-595c4858f8-gtjcs","prometheus":"openshift-user-workload-monitoring/user-workload","topic":"demo-topic"},"value":[1797432152.455,"0"]},{"metric":{"__name__":"kafka_consumergroup_lag","consumergroup":"kafka-fn","container":"demo-cluster-kafka-exporter","endpoint":"tcp-prometheus","instance":"10.128.0.70:9404","job":"faas-kafka/kafka-exporter","namespace":"faas-kafka","partition":"2","pod":"demo-cluster-kafka-exporter-595c4858f8-gtjcs","prometheus":"openshift-user-workload-monitoring/user-workload","topic":"demo-topic"},"value":[1797432152.455,"0"]}],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: kafka_consumergroup_lag
+{"status":"success","data":{"resultType":"vector","result":[],"analysis":{}}}
+HTTP 200
+### port=9092 namespace=faas-demo query: kube_horizontalpodautoscaler_status_desired_replicas
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"kube_horizontalpodautoscaler_status_desired_replicas","container":"kube-rbac-proxy-main","endpoint":"https-main","horizontalpodautoscaler":"keda-hpa-kafka-fn-kafka","job":"kube-state-metrics","namespace":"faas-demo","prometheus":"openshift-monitoring/k8s","service":"kube-state-metrics"},"value":[1797432157.189,"0"]}],"analysis":{}}}
+HTTP 200

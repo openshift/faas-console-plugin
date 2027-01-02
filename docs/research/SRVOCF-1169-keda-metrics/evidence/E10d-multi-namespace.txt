@@ -1,0 +1,21 @@
+# E10d 2026-12-14T11:13:09+01:00: fn-viewer has view in faas-demo and faas-demo-2
+### repeated param: ?namespace=faas-demo&namespace=faas-demo-2
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"namespace":"faas-demo-2"},"value":[1797243191.919,"1"]},{"metric":{"namespace":"faas-demo"},"value":[1797243191.919,"1"]}],"analysis":{}}}
+HTTP 200
+### comma: ?namespace=faas-demo,faas-demo-2
+Forbidden (user=system:serviceaccount:faas-demo:fn-viewer, verb=get, resource=pods, subresource=)
+
+HTTP 403
+### regex: ?namespace=faas-demo.*
+Forbidden (user=system:serviceaccount:faas-demo:fn-viewer, verb=get, resource=pods, subresource=)
+
+HTTP 403
+### single: ?namespace=faas-demo
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"namespace":"faas-demo"},"value":[1797243191.981,"1"]}],"analysis":{}}}
+HTTP 200
+### repeated param with one forbidden ns: ?namespace=faas-demo&namespace=faas-scratch
+Forbidden (user=system:serviceaccount:faas-demo:fn-viewer, verb=get, resource=pods, subresource=)
+
+HTTP 403
+### query_range repeated: /api/v1/query_range?namespace=faas-demo&namespace=faas-demo-2 (step 60, last 10m)
+HTTP 200

@@ -1,0 +1,34 @@
+# $schema: https://raw.githubusercontent.com/knative/func/e98dae9b/schema/func_yaml-schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/knative/func/e98dae9b/schema/func_yaml-schema.json
+specVersion: 0.38.0
+name: kafka-fn
+runtime: go
+registry: default-route-openshift-image-registry.apps.rosa.uqq9g-8fqf8-ddy.sztj.p3.openshiftapps.com/faas-demo
+registryInsecure: true
+namespace: faas-demo
+deployer: keda
+created: 2026-11-17T11:31:52.545245772+01:00
+invoke: cloudevent
+build:
+  builder: host
+run:
+  kafka:
+    brokers: demo-cluster-kafka-bootstrap.faas-kafka.svc:9092
+    topic: demo-topic
+    consumerGroup: kafka-fn
+deploy:
+  namespace: faas-demo
+  image: default-route-openshift-image-registry.apps.rosa.uqq9g-8fqf8-ddy.sztj.p3.openshiftapps.com/faas-demo/kafka-fn@sha256:f0fa318cb0e622295a39e78ca5cc4e010bbf0b637077af93d227db2760d04770
+  imagePullSecret: registry-route-creds
+  deployer: keda
+  scalerType: kafka
+scale:
+  min: 0
+  max: 5
+  keda:
+    pollingInterval: 10
+    cooldownPeriod: 30
+    triggers:
+    - type: kafka
+      lagThreshold: 5
+      activationLagThreshold: 1

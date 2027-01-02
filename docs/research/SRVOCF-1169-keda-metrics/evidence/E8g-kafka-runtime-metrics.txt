@@ -1,0 +1,5 @@
+# E8g 2026-12-14T11:07:10+01:00 kafka-runtime sidecar endpoints via pod proxy (kafka-fn-76f7dc68cb-k5vvh)
+8081/health/readiness: READY
+8081/health/liveness: ALIVE
+8081/metrics: Error from server (NotFound): the server could not find the requested resource
+8080/metrics (user-container): Error from server (MethodNotAllowed): the server does not allow this method on the requested resource
