@@ -1,5 +1,6 @@
 import {
   ActionGroup,
+  Alert,
   Button,
   Flex,
   FlexItem,
@@ -24,13 +25,8 @@ import { MinusCircleIcon, PlusCircleIcon } from '@patternfly/react-icons';
 import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AuthContext } from '../../../common/context/AuthProvider';
-import {
-  CreateFunctionFormData,
-  FunctionRuntime,
-  K8sKeyedResource,
-  PlainEnvVar,
-  ResourceEnvVar,
-} from '../types';
+import { K8sKeyedResource } from '../../../common/types';
+import { CreateFunctionFormData, FunctionRuntime, PlainEnvVar, ResourceEnvVar } from '../types';
 
 const OCP_INTERNAL_REGISTRY = 'image-registry.openshift-image-registry.svc:5000/';
 const runtimeOptions = [
@@ -45,91 +41,61 @@ type EnvVarField = 'plainEnvVars' | 'secretEnvVars' | 'configMapEnvVars';
 interface CreateFunctionFormProps {
   secrets: K8sKeyedResource[];
   configMaps: K8sKeyedResource[];
+  resourcesProject: string; // the project secrets and configMaps belong to
   isSubmitting: boolean;
+  projects: string[];
+  systemProjects: string[];
+  initialProject: string;
   onSubmit: (data: CreateFunctionFormData) => void;
   onCancel: () => void;
-  onNamespaceChange: (namespace: string) => void;
+  onPickProject: (project: string) => void;
 }
 
 export function CreateFunctionForm({
   secrets,
   configMaps,
+  resourcesProject,
   onSubmit,
   onCancel,
-  onNamespaceChange,
+  onPickProject,
   isSubmitting,
+  projects,
+  systemProjects,
+  initialProject,
 }: CreateFunctionFormProps) {
   const { t } = useTranslation('plugin__console-functions-plugin');
-  const { fields, setField, setEnvVars, isValid } = useCreateFunctionForm(onNamespaceChange);
+
+  // The field is seeded from initialProject when the form mounts and is the user's from then on.
+  const { fields, setField, setProjectFormField, setEnvVars, isValid } =
+    useCreateFunctionForm(initialProject);
+
+  // Right after a project change the lists still belong to the previous project; offering
+  // them would let the user pick a resource from the wrong project.
+  const resourcesMatch = resourcesProject === fields.project;
 
   return (
     <Form
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(fields);
+        onSubmit({ ...fields });
       }}
     >
-      <FormSection title={t('GitHub Settings')}>
-        <FormGroup label={t('Owner')} isRequired fieldId="owner">
-          <TextInput id="owner" isRequired isDisabled value={fields.owner} />
-        </FormGroup>
-        <FormGroup label={t('Repository')} isRequired fieldId="repo">
-          <TextInput
-            id="repo"
-            isRequired
-            value={fields.repo}
-            onChange={(_, val) => setField('repo', val)}
-          />
-        </FormGroup>
-        <FormGroup label={t('Branch')} isRequired fieldId="branch">
-          <TextInput
-            id="branch"
-            isRequired
-            value={fields.branch}
-            onChange={(_, val) => setField('branch', val)}
-          />
-        </FormGroup>
-      </FormSection>
-      <FormSection title={t('Function Settings')}>
-        <FormGroup label={t('Name')} isRequired fieldId="name">
-          <TextInput
-            id="name"
-            isRequired
-            value={fields.name}
-            onChange={(_, val) => setField('name', val)}
-          />
-        </FormGroup>
-        <FormGroup label={t('Language')} isRequired fieldId="runtime">
-          <FormSelect
-            id="runtime"
-            value={fields.runtime}
-            onChange={(_, val) => setField('runtime', val as FunctionRuntime)}
-            aria-label={t('Language')}
-          >
-            {runtimeOptions.map(({ value, label }) => (
-              <FormSelectOption key={value} value={value} label={label} />
-            ))}
-          </FormSelect>
-        </FormGroup>
-        <FormGroup label={t('Registry')} isRequired fieldId="registry">
-          <TextInput id="registry" isRequired isDisabled value={fields.registry} />
-        </FormGroup>
-        <FormGroup label={t('Namespace')} isRequired fieldId="namespace">
-          <TextInput
-            id="namespace"
-            isRequired
-            value={fields.namespace}
-            onChange={(_, val) => setField('namespace', val)}
-          />
-        </FormGroup>
-      </FormSection>
+      <GithubSettingsSection fields={fields} setField={setField} />
+      <FunctionSettingsSection
+        fields={fields}
+        setField={setField}
+        projects={projects}
+        systemProjects={systemProjects}
+        setProjectFormField={setProjectFormField}
+        onPickProject={onPickProject}
+      />
       <EnvVarSection
-        secrets={secrets}
-        configMaps={configMaps}
+        secrets={resourcesMatch ? secrets : []}
+        configMaps={resourcesMatch ? configMaps : []}
         plainEnvVars={fields.plainEnvVars}
         secretEnvVars={fields.secretEnvVars}
         configMapEnvVars={fields.configMapEnvVars}
-        namespace={fields.namespace}
+        project={fields.project}
         onEnvVarChange={setEnvVars}
       />
       <ActionGroup>
@@ -149,7 +115,7 @@ export function CreateFunctionForm({
   );
 }
 
-function useCreateFunctionForm(onNamespaceChange: (namespace: string) => void) {
+function useCreateFunctionForm(initialProject: string) {
   const { user } = useContext(AuthContext);
   const [fields, setFields] = useState<CreateFunctionFormData>({
     owner: user?.name ?? '',
@@ -157,33 +123,31 @@ function useCreateFunctionForm(onNamespaceChange: (namespace: string) => void) {
     branch: '',
     name: '',
     runtime: 'node',
-    registry: OCP_INTERNAL_REGISTRY,
-    namespace: '',
+    registry: OCP_INTERNAL_REGISTRY + initialProject,
+    project: initialProject,
     plainEnvVars: [],
     secretEnvVars: [],
     configMapEnvVars: [],
   });
+
   const setField = (key: keyof CreateFunctionFormData, value: string) => {
-    setFields((prev) => {
-      const next = { ...prev, [key]: value };
-      if (key === 'namespace') {
-        next.registry = OCP_INTERNAL_REGISTRY + value;
-        next.secretEnvVars = next.secretEnvVars.map((e) => ({
-          ...e,
-          resourceName: '',
-          resourceKey: '',
-        }));
-        next.configMapEnvVars = next.configMapEnvVars.map((e) => ({
-          ...e,
-          resourceName: '',
-          resourceKey: '',
-        }));
-      }
-      return next;
-    });
-    if (key === 'namespace') {
-      onNamespaceChange(value);
-    }
+    setFields((prev) => ({ ...prev, [key]: value }));
+  };
+
+  // Secrets and ConfigMaps are project scoped, so a project change invalidates every
+  // resource selection made against the previous one.
+  const setProject = (project: string) => {
+    setFields((prev) => ({
+      ...prev,
+      project,
+      registry: OCP_INTERNAL_REGISTRY + project,
+      secretEnvVars: prev.secretEnvVars.map((e) => ({ ...e, resourceName: '', resourceKey: '' })),
+      configMapEnvVars: prev.configMapEnvVars.map((e) => ({
+        ...e,
+        resourceName: '',
+        resourceKey: '',
+      })),
+    }));
   };
 
   const setEnvVars = (field: EnvVarField, vars: PlainEnvVar[] | ResourceEnvVar[]) => {
@@ -196,16 +160,188 @@ function useCreateFunctionForm(onNamespaceChange: (namespace: string) => void) {
     fields.branch &&
     fields.name &&
     fields.registry &&
-    fields.namespace &&
+    fields.project &&
     areEnvVarsValid(fields.plainEnvVars, fields.secretEnvVars, fields.configMapEnvVars),
   );
 
   return {
     fields,
     setField,
+    setProjectFormField: setProject,
     setEnvVars,
     isValid,
   };
+}
+
+interface GithubSettingsSectionProps {
+  fields: CreateFunctionFormData;
+  setField: (key: keyof CreateFunctionFormData, value: string) => void;
+}
+
+const GithubSettingsSection = ({ fields, setField }: GithubSettingsSectionProps) => {
+  const { t } = useTranslation('plugin__console-functions-plugin');
+
+  return (
+    <FormSection title={t('GitHub Settings')}>
+      <FormGroup label={t('Owner')} isRequired fieldId="owner">
+        <TextInput id="owner" isRequired isDisabled value={fields.owner} />
+      </FormGroup>
+      <FormGroup label={t('Repository')} isRequired fieldId="repo">
+        <TextInput
+          id="repo"
+          isRequired
+          value={fields.repo}
+          onChange={(_, val) => setField('repo', val)}
+        />
+      </FormGroup>
+      <FormGroup label={t('Branch')} isRequired fieldId="branch">
+        <TextInput
+          id="branch"
+          isRequired
+          value={fields.branch}
+          onChange={(_, val) => setField('branch', val)}
+        />
+      </FormGroup>
+    </FormSection>
+  );
+};
+
+interface FunctionSettingsSectionProps {
+  fields: CreateFunctionFormData;
+  setField: (key: keyof CreateFunctionFormData, value: string) => void;
+  projects: string[];
+  systemProjects: string[];
+  setProjectFormField: (project: string) => void;
+  onPickProject: (project: string) => void;
+}
+
+const FunctionSettingsSection = ({
+  fields,
+  setField,
+  projects,
+  systemProjects,
+  setProjectFormField,
+  onPickProject,
+}: FunctionSettingsSectionProps) => {
+  const { t } = useTranslation('plugin__console-functions-plugin');
+
+  return (
+    <FormSection title={t('Function Settings')}>
+      <FormGroup label={t('Name')} isRequired fieldId="name">
+        <TextInput
+          id="name"
+          isRequired
+          value={fields.name}
+          onChange={(_, val) => setField('name', val)}
+        />
+      </FormGroup>
+      <FormGroup label={t('Language')} isRequired fieldId="runtime">
+        <FormSelect
+          id="runtime"
+          value={fields.runtime}
+          onChange={(_, val) => setField('runtime', val as FunctionRuntime)}
+          aria-label={t('Language')}
+        >
+          {runtimeOptions.map(({ value, label }) => (
+            <FormSelectOption key={value} value={value} label={label} />
+          ))}
+        </FormSelect>
+      </FormGroup>
+      <FormGroup label={t('Registry')} isRequired fieldId="registry">
+        <TextInput id="registry" isRequired isDisabled value={fields.registry} />
+      </FormGroup>
+      <ProjectInput
+        projects={projects}
+        systemProjects={systemProjects}
+        value={fields.project}
+        setProjectFormField={setProjectFormField}
+        onPickProject={onPickProject}
+      />
+    </FormSection>
+  );
+};
+
+interface ProjectInputProps {
+  projects: string[];
+  systemProjects: string[];
+  value: string;
+  setProjectFormField: (project: string) => void; // set the project field in the form
+  onPickProject: (project: string) => void; // tells the page the user picked, so it loads that project's Secrets and ConfigMaps
+}
+
+function ProjectInput({
+  projects,
+  systemProjects,
+  value,
+  setProjectFormField,
+  onPickProject,
+}: ProjectInputProps) {
+  const { t } = useTranslation('plugin__console-functions-plugin');
+
+  // A pick from the dropdown is final, so the page can load its Secrets and ConfigMaps
+  // right away.
+  const selectProject = (val: string) => {
+    setProjectFormField(val);
+    onPickProject(val);
+  };
+
+  if (!projects.length) {
+    return (
+      <FormGroup label={t('Project')}>
+        <ProjectAlert
+          variant="info"
+          title={t('No projects available. You can create a new project in Home/Projects.')}
+        />
+      </FormGroup>
+    );
+  }
+
+  // With a single choice there is nothing to pick, so the field is rendered read-only. It
+  // was seeded into the form when it mounted, so there is nothing to keep in sync here.
+  const soleProject = projects.length === 1 ? projects[0] : null;
+
+  return (
+    <FormGroup label={t('Project')} isRequired fieldId="project">
+      {soleProject ? (
+        <TextInput
+          id="project"
+          isRequired
+          isDisabled
+          value={soleProject}
+          aria-label={t('Project')}
+        />
+      ) : (
+        <FormSelect
+          id="project"
+          value={value}
+          onChange={(_, val) => selectProject(val)}
+          aria-label={t('Project')}
+        >
+          <FormSelectOption value="" label={t('Select...')} isPlaceholder hidden />
+          {projects.map((p) => (
+            <FormSelectOption key={p} value={p} label={p} />
+          ))}
+        </FormSelect>
+      )}
+      {systemProjects.includes(value) && (
+        <ProjectAlert
+          title={t(
+            'Functions should not be deployed to a system project. Create a dedicated project for your functions instead.',
+          )}
+        />
+      )}
+    </FormGroup>
+  );
+}
+
+function ProjectAlert({
+  title,
+  variant = 'warning',
+}: {
+  title: string;
+  variant?: 'warning' | 'info';
+}) {
+  return <Alert variant={variant} isInline title={title} className="pf-v6-u-mt-sm" />;
 }
 
 interface EnvVarSectionProps {
@@ -214,17 +350,17 @@ interface EnvVarSectionProps {
   configMapEnvVars: ResourceEnvVar[];
   secrets: K8sKeyedResource[];
   configMaps: K8sKeyedResource[];
-  namespace: string;
+  project: string;
   onEnvVarChange: (field: EnvVarField, vars: PlainEnvVar[] | ResourceEnvVar[]) => void;
 }
 
-export function EnvVarSection({
+function EnvVarSection({
   plainEnvVars,
   secretEnvVars,
   configMapEnvVars,
   secrets,
   configMaps,
-  namespace,
+  project,
   onEnvVarChange,
 }: EnvVarSectionProps) {
   const { t } = useTranslation('plugin__console-functions-plugin');
@@ -260,7 +396,7 @@ export function EnvVarSection({
                   resourceLabel={t('Secret')}
                   addLabel={t('Add key/value')}
                   nameErrors={secretNameErrors}
-                  namespaceSelected={Boolean(namespace)}
+                  projectSelected={Boolean(project)}
                   onChange={(vars) => onEnvVarChange('secretEnvVars', vars)}
                   idPrefix="secret"
                 />
@@ -273,7 +409,7 @@ export function EnvVarSection({
                   resourceLabel={t('ConfigMap')}
                   addLabel={t('Add key/value')}
                   nameErrors={configMapNameErrors}
-                  namespaceSelected={Boolean(namespace)}
+                  projectSelected={Boolean(project)}
                   onChange={(vars) => onEnvVarChange('configMapEnvVars', vars)}
                   idPrefix="configmap"
                 />
@@ -537,7 +673,7 @@ interface ResourceEnvVarGroupProps {
   resourceLabel: string;
   addLabel: string;
   nameErrors: (string | null)[];
-  namespaceSelected: boolean;
+  projectSelected: boolean;
   onChange: (vars: ResourceEnvVar[]) => void;
   idPrefix: string;
 }
@@ -549,7 +685,7 @@ function ResourceEnvVarGroup({
   resourceLabel,
   addLabel,
   nameErrors,
-  namespaceSelected,
+  projectSelected,
   onChange,
   idPrefix,
 }: ResourceEnvVarGroupProps) {
@@ -575,7 +711,7 @@ function ResourceEnvVarGroup({
             nameError={envVars.length > 0 ? nameErrors[index] : null}
             resources={resources}
             resourceLabel={resourceLabel}
-            namespaceSelected={namespaceSelected}
+            projectSelected={projectSelected}
             onChange={handleChange}
             idPrefix={idPrefix}
           />
@@ -612,7 +748,7 @@ interface ResourceEnvVarRowProps {
   nameError: string | null;
   resources: K8sKeyedResource[];
   resourceLabel: string;
-  namespaceSelected: boolean;
+  projectSelected: boolean;
   onChange: (index: number, envVar: ResourceEnvVar) => void;
   idPrefix: string;
 }
@@ -623,7 +759,7 @@ function ResourceEnvVarRow({
   nameError,
   resources,
   resourceLabel,
-  namespaceSelected,
+  projectSelected,
   onChange,
   idPrefix,
 }: ResourceEnvVarRowProps) {
@@ -654,7 +790,7 @@ function ResourceEnvVarRow({
         <FormGroup
           label={resourceLabel}
           fieldId={`${idPrefix}-resource-${index}`}
-          labelHelp={<span title={t('Select a namespace first')}>&#9432;</span>}
+          labelHelp={<span title={t('Select a project first')}>&#9432;</span>}
         >
           <FormSelect
             id={`${idPrefix}-resource-${index}`}
@@ -663,7 +799,7 @@ function ResourceEnvVarRow({
               onChange(index, { ...envVar, resourceName: val, resourceKey: '' })
             }
             aria-label={resourceLabel}
-            isDisabled={!namespaceSelected}
+            isDisabled={!projectSelected}
           >
             <FormSelectOption value="" label={t('Select...')} isPlaceholder />
             {resources.map((r) => (

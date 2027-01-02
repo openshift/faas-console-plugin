@@ -59,11 +59,11 @@ Shared test infrastructure lives in `src/common/testing/`:
 
 | File | Purpose |
 | ------ | --------- |
-| `sdkTestDoubles.tsx` | Stubs for the OCP SDK: `consoleFetchStub` and `consoleFetchJSONStub` (bridge the SDK's fetch wrappers to real `fetch` so MSW can intercept while the real `httpClient` logic stays in the test path), `useK8sWatchResourceStub`, `useActiveNamespaceStub`, fixture builders (`ksvcFixture`, `deploymentFixture`) |
-| `functionsClientStub.ts` | MSW handlers for the backend API (`listFunctionsStub`, `getFilesStub`, `putFilesStub`, `receiveWorkflowRunEventsStub`), with configurable responses, errors, and delays |
+| `sdkTestDoubles.tsx` | Stubs for the OCP SDK: `consoleFetchStub` and `consoleFetchJSONStub` (bridge the SDK's fetch wrappers to real `fetch` so MSW can intercept while the real `httpClient` logic stays in the test path), `useK8sWatchResourceStub`, `useActiveProjectStub` (stands in for the SDK's `useActiveNamespace`), fixture builders (`ksvcFixture`, `deploymentFixture`) |
+| `functionsClientStub.ts` | MSW handlers for the backend API (`listFunctionsStub`, `getFilesStub`, `putFilesStub`, `receiveWorkflowRunEventsStub`, `createFunctionStub`, `getProjectsStub`, `getSecretsStub`, `getConfigMapsStub`), with configurable responses, errors, and delays |
 | `authClientStub.ts` | MSW handlers for `/api/v1/scm/github/credential` (`connectGithubUserStub`, `fetchGithubUserStub`, `noGithubUserStub`, `disconnectGithubUserStub`) |
 | `testData.ts` | Test data factories for shared test fixtures (`functionMetadata`) |
-| `mswServer.ts` | The MSW server. It provides an empty workflow event stream by default and rejects other unhandled requests |
+| `mswServer.ts` | The MSW server. It provides an empty workflow event stream and empty Secrets/ConfigMaps lists by default and rejects other unhandled requests |
 | `timerFake.ts` | Disposable fake timer wrapper with `advance()` for controlled time progression |
 | `AsyncQueue.ts` | Async iterable queue for streaming test stubs (SSE event sequences) |
 | `constants.ts` | Shared test constants (`BACKEND_API` base URL) |
@@ -170,7 +170,7 @@ const sdkTestDoubles = await vi.hoisted(async () => import('../../common/testing
 vi.mock('@openshift-console/dynamic-plugin-sdk', () => ({
   HttpError: sdkTestDoubles.HttpError,
   useK8sWatchResource: sdkTestDoubles.useK8sWatchResourceStub,
-  useActiveNamespace: sdkTestDoubles.useActiveNamespaceStub,
+  useActiveNamespace: sdkTestDoubles.useActiveProjectStub,
   // ... remaining SDK exports as simple stubs
 }));
 ```
@@ -423,7 +423,7 @@ The fake GitHub server (`e2e/helpers/fakegithub.ts`) provides helpers for seedin
 | Helper | Purpose |
 | -------- | --------- |
 | `k8sHeaders(page)` | Get CSRF token headers for K8s API calls |
-| `ensureNamespace(page, name)` | Create namespace if it doesn't exist (waits for terminating namespaces) |
+| `ensureProject(page, name)` | Create the project if it doesn't exist (waits for a terminating one) |
 | `ensureSecret(page, ns, name, data)` | Create a Secret if it doesn't exist (base64-encodes data values) |
 | `ensureConfigMap(page, ns, name, data)` | Create a ConfigMap if it doesn't exist |
 | `ensureServiceAccount(page, ns, name)` | Create a ServiceAccount if it doesn't exist |

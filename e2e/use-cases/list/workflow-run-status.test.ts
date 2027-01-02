@@ -9,21 +9,21 @@ import {
 import {
   simulateGitHubActionsDeploy,
   deleteFunction,
-  deleteNamespace,
-  ensureNamespace,
+  deleteProject,
+  ensureProject,
 } from '../../helpers/cluster';
-import { E2E_USER, PRESEEDED_FUNC_NAMESPACE } from '../../helpers/constants';
+import { E2E_USER, PRESEEDED_FUNC_PROJECT } from '../../helpers/constants';
 
 const FUNC_NAME = 'workflow-status-func';
 const BRANCH = 'main';
 // Deliberately never created on the cluster.
-const MISSING_NAMESPACE = 'workflow-status-missing-ns';
+const MISSING_PROJECT = 'workflow-status-missing-project';
 
 test.describe('Workflow run status', () => {
   test.beforeEach(async ({ page }) => {
-    // The namespace must exist or the backend reports a namespace error, which
+    // The project must exist or the backend reports a project error, which
     // takes over the status cell this suite asserts on.
-    await ensureNamespace(page, PRESEEDED_FUNC_NAMESPACE);
+    await ensureProject(page, PRESEEDED_FUNC_PROJECT);
     await seedRepo(
       E2E_USER,
       FUNC_NAME,
@@ -33,7 +33,7 @@ test.describe('Workflow run status', () => {
         {
           path: 'func.yaml',
           mode: '100644',
-          content: `name: ${FUNC_NAME}\nruntime: node\nnamespace: ${PRESEEDED_FUNC_NAMESPACE}\n`,
+          content: `name: ${FUNC_NAME}\nruntime: node\nnamespace: ${PRESEEDED_FUNC_PROJECT}\n`,
         },
       ],
     );
@@ -125,7 +125,7 @@ test.describe('Workflow run status', () => {
 
   test('preserves running status when a redeployment workflow fails', async ({ page }) => {
     await test.step('deploy the function to the cluster', async () => {
-      await simulateGitHubActionsDeploy(page, FUNC_NAME, PRESEEDED_FUNC_NAMESPACE, 'node');
+      await simulateGitHubActionsDeploy(page, FUNC_NAME, PRESEEDED_FUNC_PROJECT, 'node');
     });
 
     await test.step('fail a redeployment workflow', async () => {
@@ -149,19 +149,19 @@ test.describe('Workflow run status', () => {
     });
 
     await test.step('cleanup', async () => {
-      await deleteFunction(page, FUNC_NAME, PRESEEDED_FUNC_NAMESPACE);
+      await deleteFunction(page, FUNC_NAME, PRESEEDED_FUNC_PROJECT);
     });
   });
 
   // A repo-level error and a workflow indicator were introduced by separate
-  // features and had only ever been exercised apart. A missing namespace is
+  // features and had only ever been exercised apart. A missing project is
   // the case where they meet on a function whose func.yaml parsed cleanly, so
   // the entry keeps its name and still has to pick up its workflow run.
-  test.describe('with the namespace missing from the cluster', () => {
-    test('shows the namespace error as primary with the build indicator beside it', async ({
+  test.describe('with the project missing from the cluster', () => {
+    test('shows the project error as primary with the build indicator beside it', async ({
       page,
     }) => {
-      // Point func.yaml at a namespace that is never created instead of deleting
+      // Point func.yaml at a project that is never created instead of deleting
       // the shared one. Deleting it would have to wait for the finalizers of
       // everything earlier specs deployed there, which blows past the helper's
       // own 120s budget in a full run, and it would leave the rest of the suite
@@ -175,12 +175,12 @@ test.describe('Workflow run status', () => {
           {
             path: 'func.yaml',
             mode: '100644',
-            content: `name: ${FUNC_NAME}\nruntime: node\nnamespace: ${MISSING_NAMESPACE}\n`,
+            content: `name: ${FUNC_NAME}\nruntime: node\nnamespace: ${MISSING_PROJECT}\n`,
           },
         ],
       );
       // Cheap guard: a no-op unless a previous run somehow left it behind.
-      await deleteNamespace(page, MISSING_NAMESPACE);
+      await deleteProject(page, MISSING_PROJECT);
 
       await test.step('trigger a workflow run', async () => {
         await setWorkflowRun(E2E_USER, FUNC_NAME, BRANCH, {
@@ -203,7 +203,7 @@ test.describe('Workflow run status', () => {
         });
       });
 
-      await test.step('hover Error chip shows the namespace error tooltip', async () => {
+      await test.step('hover Error chip shows the project error tooltip', async () => {
         const grid = page.getByRole('grid', { name: 'Functions' });
         const row = grid.locator(`tbody tr:has(td:text-is("${FUNC_NAME}"))`);
         await row.getByText('Error').hover();

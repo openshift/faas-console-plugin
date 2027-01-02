@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToEditPage } from '../../helpers/navigation';
 import { E2E_USER } from '../../helpers/constants';
-import { ensureNamespace, ensureServiceAccount, deleteFunction } from '../../helpers/cluster';
+import { ensureProject, ensureServiceAccount, deleteFunction } from '../../helpers/cluster';
 import {
   deleteRepoOnFakeGithub,
   getRepoVariable,
@@ -10,11 +10,11 @@ import {
 } from '../../helpers/fakegithub';
 import type { Page } from '@playwright/test';
 
-// Dedicated repo/namespace so the near-expiry credential does not affect other
+// Dedicated repo/project so the near-expiry credential does not affect other
 // edit tests, which rely on the default (non-expiring) KUBECONFIG_EXPIRE_AT to
 // skip the refresh path.
 const FUNC_NAME = 'refresh-test-func';
-const NAMESPACE = 'refresh-test';
+const PROJECT = 'refresh-test';
 const BRANCH = 'main';
 const DEPLOY_SA = 'func-scm';
 const EXPIRE_VAR = 'KUBECONFIG_EXPIRE_AT';
@@ -39,7 +39,7 @@ async function editAndSave(page: Page, marker: string): Promise<void> {
 
 test.describe('Kubeconfig refresh', () => {
   test.afterEach(async ({ page }) => {
-    await deleteFunction(page, FUNC_NAME, NAMESPACE);
+    await deleteFunction(page, FUNC_NAME, PROJECT);
     await deleteRepoOnFakeGithub(E2E_USER, FUNC_NAME);
   });
 
@@ -53,14 +53,14 @@ test.describe('Kubeconfig refresh', () => {
     let refreshed = '';
 
     await test.step('set up cluster SA and a near-expiry seeded repo', async () => {
-      await ensureNamespace(page, NAMESPACE);
-      await ensureServiceAccount(page, NAMESPACE, DEPLOY_SA);
+      await ensureProject(page, PROJECT);
+      await ensureServiceAccount(page, PROJECT, DEPLOY_SA);
       await seedRepo(
         E2E_USER,
         FUNC_NAME,
         BRANCH,
         ['serverless-function'],
-        nodeFunctionFiles(FUNC_NAME, NAMESPACE),
+        nodeFunctionFiles(FUNC_NAME, PROJECT),
         {
           [EXPIRE_VAR]: nearExpiry,
         },

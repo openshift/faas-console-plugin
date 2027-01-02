@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToEditPage } from '../../helpers/navigation';
-import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE } from '../../helpers/constants';
+import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT } from '../../helpers/constants';
 import { deleteRepoOnFakeGithub, nodeFunctionFiles, seedRepo } from '../../helpers/fakegithub';
 
 test.describe('Save failure', () => {
@@ -10,7 +10,7 @@ test.describe('Save failure', () => {
       PRESEEDED_FUNC_NAME,
       'main',
       ['serverless-function'],
-      nodeFunctionFiles(PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE),
+      nodeFunctionFiles(PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT),
     );
   });
 

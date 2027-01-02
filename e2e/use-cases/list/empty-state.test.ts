@@ -1,13 +1,13 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToFunctionsList } from '../../helpers/navigation';
 import { resetFakeGithub, seedRepo } from '../../helpers/fakegithub';
-import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE } from '../../helpers/constants';
+import { E2E_USER, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT } from '../../helpers/constants';
 import { deleteFunction } from '../../helpers/cluster';
 
 test.describe('Functions list empty state', () => {
   test.beforeEach(async ({ page }) => {
     await resetFakeGithub();
-    await deleteFunction(page, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE);
+    await deleteFunction(page, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT);
   });
 
   test.afterEach(async () => {
@@ -20,7 +20,7 @@ test.describe('Functions list empty state', () => {
         {
           path: 'func.yaml',
           mode: '100644',
-          content: `name: ${PRESEEDED_FUNC_NAME}\nruntime: node\nnamespace: ${PRESEEDED_FUNC_NAMESPACE}\n`,
+          content: `name: ${PRESEEDED_FUNC_NAME}\nruntime: node\nnamespace: ${PRESEEDED_FUNC_PROJECT}\n`,
         },
         {
           path: 'index.js',
@@ -43,7 +43,7 @@ test.describe('Functions list empty state', () => {
 
       await expect(page.getByText('Create a serverless function to get started.')).toBeVisible();
 
-      await expect(page.getByRole('link', { name: 'Create function' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create function' })).toBeVisible();
     });
   });
 });

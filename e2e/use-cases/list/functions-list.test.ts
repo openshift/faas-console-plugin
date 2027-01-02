@@ -1,19 +1,17 @@
 import { test, expect } from '../../fixtures/authenticated-page';
 import { navigateToFunctionsList } from '../../helpers/navigation';
-import { PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE } from '../../helpers/constants';
-import { deleteFunction, deleteNamespace, ensureNamespace } from '../../helpers/cluster';
+import { PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT } from '../../helpers/constants';
+import { deleteFunction, deleteProject, ensureProject } from '../../helpers/cluster';
 
 test.describe('Functions list', () => {
   test.beforeEach(async ({ page }) => {
-    await ensureNamespace(page, PRESEEDED_FUNC_NAMESPACE);
-    await deleteFunction(page, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_NAMESPACE);
+    await ensureProject(page, PRESEEDED_FUNC_PROJECT);
+    await deleteFunction(page, PRESEEDED_FUNC_NAME, PRESEEDED_FUNC_PROJECT);
   });
 
-  test('shows Error status with tooltip when function namespace does not exist', async ({
-    page,
-  }) => {
-    await test.step('delete namespace so it does not exist on the cluster', async () => {
-      await deleteNamespace(page, PRESEEDED_FUNC_NAMESPACE);
+  test('shows Error status with tooltip when function project does not exist', async ({ page }) => {
+    await test.step('delete project so it does not exist on the cluster', async () => {
+      await deleteProject(page, PRESEEDED_FUNC_PROJECT);
     });
 
     await test.step('navigate to functions list', async () => {
@@ -29,7 +27,7 @@ test.describe('Functions list', () => {
       await expect(row.getByText('Error')).toBeVisible();
     });
 
-    await test.step('hover Error chip shows namespace error tooltip', async () => {
+    await test.step('hover Error chip shows project error tooltip', async () => {
       const grid = page.getByRole('grid', { name: 'Functions' });
       const row = grid.locator(`tbody tr:has(td:text-is("${PRESEEDED_FUNC_NAME}"))`);
       await row.getByText('Error').hover();
@@ -48,7 +46,7 @@ test.describe('Functions list', () => {
     await test.step('verify page description and toolbar', async () => {
       await expect(page.getByText('Serverless functions in your repository')).toBeVisible();
 
-      await expect(page.getByRole('link', { name: 'Create new function' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create new function' })).toBeVisible();
 
       await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
     });
@@ -57,7 +55,7 @@ test.describe('Functions list', () => {
       const grid = page.getByRole('grid', { name: 'Functions' });
       await expect(grid).toBeVisible({ timeout: 30_000 });
 
-      for (const col of ['Name', 'Namespace', 'Runtime', 'Status', 'URL', 'Replicas', 'Actions']) {
+      for (const col of ['Name', 'Project', 'Runtime', 'Status', 'URL', 'Replicas', 'Actions']) {
         await expect(grid.getByRole('columnheader', { name: col, exact: true })).toBeVisible();
       }
     });
@@ -96,7 +94,7 @@ test.describe('Functions list', () => {
       const grid = page.getByRole('grid', { name: 'Functions' });
       await expect(grid).toBeVisible({ timeout: 30_000 });
 
-      await page.getByRole('link', { name: 'Create new function' }).click();
+      await page.getByRole('button', { name: 'Create new function' }).click();
       await expect(page).toHaveURL(/\/faas\/create/, { timeout: 10_000 });
     });
   });

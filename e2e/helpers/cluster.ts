@@ -5,15 +5,15 @@ import { Page, expect } from '@playwright/test';
 // ---------------------------------------------------------------------------
 
 const K8S = '/api/kubernetes';
-const SUBSCRIPTION_NS = 'openshift-serverless';
-const SERVING_NS = 'knative-serving';
+const SUBSCRIPTION_PROJECT = 'openshift-serverless';
+const SERVING_PROJECT = 'knative-serving';
 
-export function ksvcApiPath(ns: string): string {
-  return `${K8S}/apis/serving.knative.dev/v1/namespaces/${ns}/services`;
+export function ksvcApiPath(project: string): string {
+  return `${K8S}/apis/serving.knative.dev/v1/namespaces/${project}/services`;
 }
 
-export function deploymentApiPath(ns: string): string {
-  return `${K8S}/apis/apps/v1/namespaces/${ns}/deployments`;
+export function deploymentApiPath(project: string): string {
+  return `${K8S}/apis/apps/v1/namespaces/${project}/deployments`;
 }
 
 // ---------------------------------------------------------------------------
@@ -31,36 +31,36 @@ export async function k8sHeaders(page: Page): Promise<Record<string, string>> {
 }
 
 // ---------------------------------------------------------------------------
-// Namespace
+// Project
 // ---------------------------------------------------------------------------
 
-export async function deleteNamespace(page: Page, name: string): Promise<void> {
+export async function deleteProject(page: Page, name: string): Promise<void> {
   const headers = await k8sHeaders(page);
-  const nsUrl = `${K8S}/api/v1/namespaces/${name}`;
+  const projectUrl = `${K8S}/api/v1/namespaces/${name}`;
 
-  const check = await page.request.get(nsUrl, { headers });
+  const check = await page.request.get(projectUrl, { headers });
   if (!check.ok()) return;
 
-  await page.request.delete(nsUrl, { headers });
+  await page.request.delete(projectUrl, { headers });
 
   await expect
-    .poll(async () => (await page.request.get(nsUrl, { headers })).ok(), {
+    .poll(async () => (await page.request.get(projectUrl, { headers })).ok(), {
       timeout: 120_000,
       intervals: [2_000],
     })
     .toBe(false);
 }
 
-export async function ensureNamespace(page: Page, name: string): Promise<void> {
+export async function ensureProject(page: Page, name: string): Promise<void> {
   const headers = await k8sHeaders(page);
-  const nsUrl = `${K8S}/api/v1/namespaces/${name}`;
+  const projectUrl = `${K8S}/api/v1/namespaces/${name}`;
 
-  const check = await page.request.get(nsUrl, { headers });
+  const check = await page.request.get(projectUrl, { headers });
   if (check.ok()) {
-    const ns = await check.json();
-    if (ns.status?.phase === 'Terminating') {
+    const existing = await check.json();
+    if (existing.status?.phase === 'Terminating') {
       await expect
-        .poll(async () => (await page.request.get(nsUrl, { headers })).ok(), {
+        .poll(async () => (await page.request.get(projectUrl, { headers })).ok(), {
           timeout: 120_000,
           intervals: [2_000],
         })
@@ -104,80 +104,80 @@ async function createResourceIfNotExists(
 
 export async function ensureSecret(
   page: Page,
-  namespace: string,
+  project: string,
   name: string,
   data: Record<string, string>,
 ): Promise<void> {
   const encoded = Object.fromEntries(
     Object.entries(data).map(([k, v]) => [k, Buffer.from(v).toString('base64')]),
   );
-  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${namespace}/secrets`, {
+  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${project}/secrets`, {
     apiVersion: 'v1',
     kind: 'Secret',
-    metadata: { name, namespace },
+    metadata: { name, namespace: project },
     data: encoded,
   });
 }
 
 export async function ensureServiceAccount(
   page: Page,
-  namespace: string,
+  project: string,
   name: string,
 ): Promise<void> {
-  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${namespace}/serviceaccounts`, {
+  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${project}/serviceaccounts`, {
     apiVersion: 'v1',
     kind: 'ServiceAccount',
-    metadata: { name, namespace },
+    metadata: { name, namespace: project },
   });
 }
 
 export async function ensureConfigMap(
   page: Page,
-  namespace: string,
+  project: string,
   name: string,
   data: Record<string, string>,
 ): Promise<void> {
-  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${namespace}/configmaps`, {
+  await createResourceIfNotExists(page, `${K8S}/api/v1/namespaces/${project}/configmaps`, {
     apiVersion: 'v1',
     kind: 'ConfigMap',
-    metadata: { name, namespace },
+    metadata: { name, namespace: project },
     data,
   });
 }
 
 async function ensureServerlessOperator(page: Page): Promise<void> {
   const headers = await k8sHeaders(page);
-  const csvPath = `${K8S}/apis/operators.coreos.com/v1alpha1/namespaces/${SUBSCRIPTION_NS}/clusterserviceversions`;
+  const csvPath = `${K8S}/apis/operators.coreos.com/v1alpha1/namespaces/${SUBSCRIPTION_PROJECT}/clusterserviceversions`;
 
   const csvCheck = await page.request.get(csvPath, { headers });
   const csvReady =
     csvCheck.ok() && (await csvCheck.json()).items?.some((csv: CsvItem) => isServerlessReady(csv));
 
   if (!csvReady) {
-    await ensureNamespace(page, SUBSCRIPTION_NS);
+    await ensureProject(page, SUBSCRIPTION_PROJECT);
 
     await createResourceIfNotExists(
       page,
-      `${K8S}/apis/operators.coreos.com/v1/namespaces/${SUBSCRIPTION_NS}/operatorgroups`,
+      `${K8S}/apis/operators.coreos.com/v1/namespaces/${SUBSCRIPTION_PROJECT}/operatorgroups`,
       {
         apiVersion: 'operators.coreos.com/v1',
         kind: 'OperatorGroup',
-        metadata: { name: 'serverless-operators', namespace: SUBSCRIPTION_NS },
+        metadata: { name: 'serverless-operators', namespace: SUBSCRIPTION_PROJECT },
       },
     );
 
     await createResourceIfNotExists(
       page,
-      `${K8S}/apis/operators.coreos.com/v1alpha1/namespaces/${SUBSCRIPTION_NS}/subscriptions`,
+      `${K8S}/apis/operators.coreos.com/v1alpha1/namespaces/${SUBSCRIPTION_PROJECT}/subscriptions`,
       {
         apiVersion: 'operators.coreos.com/v1alpha1',
         kind: 'Subscription',
-        metadata: { name: 'serverless-operator', namespace: SUBSCRIPTION_NS },
+        metadata: { name: 'serverless-operator', namespace: SUBSCRIPTION_PROJECT },
         spec: {
           channel: 'stable',
           name: 'serverless-operator',
           source: 'redhat-operators',
-          sourceNamespace: 'openshift-marketplace',
+          sourceProject: 'openshift-marketplace',
           installPlanApproval: 'Automatic',
         },
       },
@@ -196,15 +196,15 @@ async function ensureServerlessOperator(page: Page): Promise<void> {
       .toBe(true);
   }
 
-  await ensureNamespace(page, SERVING_NS);
+  await ensureProject(page, SERVING_PROJECT);
 
   await createResourceIfNotExists(
     page,
-    `${K8S}/apis/operator.knative.dev/v1beta1/namespaces/${SERVING_NS}/knativeservings`,
+    `${K8S}/apis/operator.knative.dev/v1beta1/namespaces/${SERVING_PROJECT}/knativeservings`,
     {
       apiVersion: 'operator.knative.dev/v1beta1',
       kind: 'KnativeServing',
-      metadata: { name: 'knative-serving', namespace: SERVING_NS },
+      metadata: { name: 'knative-serving', namespace: SERVING_PROJECT },
     },
   );
 
@@ -216,7 +216,7 @@ async function ensureServerlessOperator(page: Page): Promise<void> {
     })
     .toBe(true);
 
-  const webhookPath = `${K8S}/apis/apps/v1/namespaces/${SERVING_NS}/deployments/webhook`;
+  const webhookPath = `${K8S}/apis/apps/v1/namespaces/${SERVING_PROJECT}/deployments/webhook`;
   await expect
     .poll(
       async () => {
@@ -236,9 +236,9 @@ async function ensureServerlessOperator(page: Page): Promise<void> {
 
 // Removes a deployed function's Knative service so it no longer appears in the
 // cluster-sourced function list. Safe to call when the service is absent.
-export async function deleteFunction(page: Page, name: string, namespace: string): Promise<void> {
+export async function deleteFunction(page: Page, name: string, project: string): Promise<void> {
   const headers = await k8sHeaders(page);
-  const res = await page.request.delete(`${ksvcApiPath(namespace)}/${name}`, { headers });
+  const res = await page.request.delete(`${ksvcApiPath(project)}/${name}`, { headers });
   if (!res.ok() && res.status() !== 404) {
     expect(res.status()).toBe(200);
   }
@@ -253,11 +253,11 @@ export async function deleteFunction(page: Page, name: string, namespace: string
 export async function simulateGitHubActionsDeploy(
   page: Page,
   name: string,
-  namespace: string,
+  project: string,
   runtime: string,
 ): Promise<void> {
   const headers = await k8sHeaders(page);
-  const path = ksvcApiPath(namespace);
+  const path = ksvcApiPath(project);
 
   const check = await page.request.get(`${path}/${name}`, { headers });
   if (!check.ok()) {
@@ -268,7 +268,7 @@ export async function simulateGitHubActionsDeploy(
       kind: 'Service',
       metadata: {
         name,
-        namespace,
+        namespace: project,
         labels: {
           'function.knative.dev/name': name,
           'function.knative.dev/runtime': runtime,
@@ -289,7 +289,7 @@ export async function simulateGitHubActionsDeploy(
 
   // Knative doesn't propagate custom labels to deployments, so patch
   // the deployment with function.knative.dev/name for the UI's K8s watch.
-  const depPath = deploymentApiPath(namespace);
+  const depPath = deploymentApiPath(project);
   const depSelector = `${depPath}?labelSelector=serving.knative.dev/service=${name}`;
 
   await expect
